@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
+<link rel="preconnect" href="https://static.line-scdn.net">
+<link rel="preconnect" href="https://script.google.com">
 <title>そーだんポータル</title>
 <meta name="claude:search" content="社内向け業務ポータルのスマホ画面。マイページで止まっている案件と近日の工事を確認し、案件一覧を屋号・電話・住所などで検索、ステータスや担当で絞り込む。案件や訪問先を付けて業務や営業に依頼し、進み具合を見る。停滞日数を黄色と赤で示す。">
 <style>
@@ -57,6 +59,8 @@ h2{font-size:18px;margin:28px 0 10px}
 .sum{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px;color:var(--sub);margin:12px 0 8px}
 .sum label{display:flex;gap:8px;align-items:center;min-height:44px}.sum input{width:20px;height:20px}
 .more,.main{display:block;width:100%;min-height:52px;border-radius:12px;background:var(--blue);color:var(--on);font-weight:700;text-align:center;margin-top:16px;text-decoration:none}
+.bone{background:var(--soft);border-radius:14px;margin:0 0 10px}
+@media (prefers-reduced-motion:no-preference){.bone{animation:bone 1.2s ease-in-out infinite alternate}@keyframes bone{to{opacity:.5}}}
 .empty{background:var(--soft);border-radius:14px;padding:20px;color:var(--sub);margin:0}
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);z-index:3}
 nav .wrap{display:grid;grid-template-columns:1fr 1fr 1fr;max-width:480px}
@@ -107,7 +111,7 @@ button:disabled{opacity:.55;cursor:default}
 </head>
 <body>
 <header class="top"><div class="wrap"><strong>そーだんポータル</strong><button id="reload" hidden>最新にする</button></div></header>
-<main><div class="wrap" id="view"><p class="note" style="margin-top:32px">読み込んでいます</p></div></main>
+<main><div class="wrap"><p class="empty" id="old" role="status" style="margin-top:16px;padding:12px 16px" hidden>通信できなかったため、前回の内容を表示しています。</p></div><div class="wrap" id="view"><h1 class="note" style="font-size:16px" role="status">マイページを準備しています</h1><div aria-hidden="true"><div class="bone" style="height:52px"></div><div class="bone" style="height:92px"></div><div class="counts"><div class="bone" style="height:104px"></div><div class="bone" style="height:104px"></div></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div></div></div></main>
 <nav id="nav" hidden aria-label="メニュー"><div class="wrap"><button id="tab-home">マイページ</button><button id="tab-req">依頼<span class="badge" id="badge" hidden></span></button><button id="tab-cases">案件</button></div></nav>
 
 <script>
@@ -175,15 +179,42 @@ function loadScript(src) {
 
 async function start() {
   if (DEMO) return showPortal(demoData());
-  await loadScript('https://static.line-scdn.net/liff/edge/2/sdk.js');
-  await liff.init({ liffId: CONFIG.LIFF_ID });
-  if (store.get('portal_token') && await boot()) return;
-  await signIn();
+  // 前回の内容があれば先に出し、LINEの準備と最新データの読み込みを裏で同時に進める
+  const last = store.get('portal_token') && lastRead();
+  if (last) { showPortal(last); busy(true) }
+  liffReady = loadScript('https://static.line-scdn.net/liff/edge/2/sdk.js').then(() => liff.init({ liffId: CONFIG.LIFF_ID }));
+  liffSettled = Promise.race([liffReady.catch(console.error), new Promise(ok => setTimeout(ok, 4000))]).then(() => { liffDone = true });
+  try {
+    if (store.get('portal_token') && await boot()) return;
+    await signIn();
+  } catch (e) {
+    // 通信の失敗だけなら、前回の内容を残す
+    if (!data || !store.get('portal_token')) throw e;
+    console.error(e); $('old').hidden = false;
+  } finally { busy(false) }
 }
+let liffReady = null, liffSettled = null, liffDone = false, sends = 0;
+function busy(on) { const b = $('reload'); b.disabled = on; b.textContent = on ? '更新中' : '最新にする' }
+
+// 前回の内容の控え。金額は残さず、3日たったものと、ログインが切れた人のものは消す
+const LAST_DAYS = 3;
+function lastSave(r) { store.set('portal_last', JSON.stringify({ at: Date.now(), r: { ...r, anken: r.anken.map(({ deal, ...a }) => a) } })) }
+function lastRead() {
+  try {
+    const x = JSON.parse(store.get('portal_last'));
+    if (x && Date.now() - x.at < LAST_DAYS * 864e5 && x.r.member && x.r.anken) return x.r;
+  } catch {}
+  store.del('portal_last');
+  return null;
+}
+function signedOut() { store.del('portal_token'); store.del('portal_last') }
+// ログインし直せなかったときは、前回の内容を画面からも消す
+function hideData() { data = null; $('nav').hidden = true; $('reload').hidden = true; $('old').hidden = true }
 
 function lineLogin() { liff.login({ redirectUri: location.origin + location.pathname }) }
 
 async function signIn() {
+  await liffReady;
   if (!liff.isLoggedIn()) return lineLogin();
   const r = await api('portalLogin', { accessToken: liff.getAccessToken() });
   if (r.ok) { store.set('portal_token', r.token); sessionTry(false); if (!await boot()) throw new Error('ログインを完了できませんでした'); return }
@@ -201,9 +232,12 @@ function sessionTry(use) {
 }
 
 async function boot() {
-  const r = await api('portalBoot', { token: store.get('portal_token') });
-  if (r.auth) { store.del('portal_token'); return false }
+  const before = sends, r = await api('portalBoot', { token: store.get('portal_token') });
+  if (r.auth) { signedOut(); return false }
   if (!r.ok) throw new Error(r.error || 'データを読み込めませんでした');
+  if (data && sends !== before) r.requests = data.requests; // 読み込み中に送った依頼を古い内容で消さない
+  lastSave(r);
+  $('old').hidden = true;
   showPortal(r);
   return true;
 }
@@ -213,11 +247,18 @@ function showPortal(r) {
   data = r; loadedAt = Date.now();
   tidy(data.anken);
   for (const a of data.anken) a.keys = FIELDS.map(([k, label]) => [fold(a[k]), label, a[k]]);
+  const first = $('nav').hidden;
   $('nav').hidden = false; $('reload').hidden = false;
-  route();
+  if (first) return route();
+  // 入力中の画面は描き直さない。描き直すときも、見ていた位置を保つ
+  const at = document.activeElement, form = view.querySelector('form:not([hidden])');
+  if (form || (view.contains(at) && at.matches('input,select,textarea'))) { badge(); if ($('list')) draw(); return }
+  const y = scrollY;
+  route(); scrollTo(0, y);
 }
 
 function askCode(name) {
+  hideData();
   view.innerHTML = `<form class="gate" id="gate"><h1>はじめての登録</h1>
     <p>${name ? esc(name) + 'さん、' : ''}代表から受け取った8文字の登録コードを入れてください。次からは自動でログインします。</p>
     <label for="code" class="note">登録コード</label><input id="code" autocomplete="off" autocapitalize="characters" maxlength="12" required>
@@ -236,7 +277,7 @@ function askCode(name) {
 }
 
 function fail(e) {
-  console.error(e);
+  console.error(e); hideData();
   view.innerHTML = `<div class="gate"><h1>開けませんでした</h1><p>${esc(e.message)}</p><button class="main" id="retry">もう一度開く</button></div>`;
   $('retry').addEventListener('click', () => location.reload());
 }
@@ -255,7 +296,11 @@ function route() {
   badge();
   if (h === 'new') { compose(); scrollTo(0, 0) } else if (q) { reqDetail(q); scrollTo(0, 0) } else if (reqs) { reqList(); scrollTo(0, 0) } else if (c) { detail(c); scrollTo(0, 0) } else if (cases) { list(); scrollTo(0, listScroll) } else { home(); scrollTo(0, 0) }
 }
-const go = h => { if (location.hash === '#cases') listScroll = scrollY; if (location.hash === '#' + h) route(); else location.hash = h };
+const go = h => {
+  // LINEはURLの#の後ろにログイン情報を入れてくる。LINEの準備が終わるまでURLを書き換えない
+  if (liffSettled && !liffDone) return liffSettled.then(() => go(h));
+  if (location.hash === '#cases') listScroll = scrollY; if (location.hash === '#' + h) route(); else location.hash = h
+};
 
 // ---------- 部品 ----------
 const jp = d => { if (!d) return ''; const [y, m, x] = d.split('-').map(Number); const t = new Date(y, m - 1, x); return isNaN(t) ? '' : `${m}/${x}（${'日月火水木金土'[t.getDay()]}）` };
@@ -350,6 +395,14 @@ function draw() {
 }
 
 // ---------- 案件の中身 ----------
+function yen(v) { const n = Number(String(v ?? '').normalize('NFKC').replace(/[^\d.-]/g, '')); return n ? n.toLocaleString('ja-JP') + '円' : '' };
+// 「120ヶ月」「120回」のように書かれた期間には、年数も添える
+function term(v) {
+  const s = String(v ?? '').normalize('NFKC').trim(), m = s.match(/^(\d+)\s*(?:[ヶケかカ箇]月|回)?$/), n = m ? Number(m[1]) : 0;
+  if (!n) return s === '0' ? '' : s;
+  const unit = /\D/.test(s) ? s : n >= 24 ? n + 'ヶ月' : s;
+  return n >= 12 && n % 12 === 0 && unit !== String(n) ? `${unit}（${n / 12}年）` : unit;
+}
 function detail(a) {
   const related = data.requests.filter(r => r.refType === 'anken' && r.refId === a.id).sort((x, y) => y.createdAt.localeCompare(x.createdAt));
   const why = { status: 'ステータス変更から', updated: '最後の更新から', wait: '予定日を過ぎて' }[a.sinceKind];
@@ -358,8 +411,9 @@ function detail(a) {
   const acts = (tel.length >= 9 ? `<a href="tel:${tel}">電話</a>` : '') + (place ? link('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(place), '地図') : '')
     + link(a.folders.data, 'データ') + link(a.folders.contract, '契約書') + link(a.folders.photo, '工事写真');
   const period = [jp(a.kojiStart), a.kojiEnd && a.kojiEnd !== a.kojiStart ? jp(a.kojiEnd) : ''].filter(Boolean).join(' から ');
-  const rows = [['担当', a.tanto], ['アポ', a.apo], ['代表者', a.rep], ['電話', a.tel], ['住所', a.addr], ['設置店舗', a.shop], ['工事住所', a.kojiAddr], ['設置先の電話', a.contact],
-    ['内容', a.content], ['工事日', [period, a.kojiTime].filter(Boolean).join(' ')], ['工事店', a.kojiCo], ['竣工調査日', jp(a.shunkoDate)], ['受注日', jp(a.juchuDate)], ['案件番号', a.no], ['備考', a.memo], ['備考（工事）', a.biko2]];
+  const deal = a.deal || {}, product = a.product ? a.product + (Number(a.count) > 0 ? `（${Number(a.count)}個）` : '') : '';
+  const rows = [['販売商材', product], ['支払方法', deal.pay], ['物件価格', yen(deal.price)], ['月額', yen(deal.monthly)], ['期間', term(deal.period)], ['担当', a.tanto], ['アポ', a.apo], ['代表者', a.rep], ['電話', a.tel], ['住所', a.addr], ['設置店舗', a.shop], ['工事住所', a.kojiAddr], ['設置先の電話', a.contact],
+    ['内容', a.content === a.product ? '' : a.content], ['工事日', [period, a.kojiTime].filter(Boolean).join(' ')], ['工事店', a.kojiCo], ['竣工調査日', jp(a.shunkoDate)], ['受注日', jp(a.juchuDate)], ['案件番号', a.no], ['備考', a.memo], ['備考（工事）', a.biko2]];
   view.innerHTML = `<button class="back" id="back">案件一覧へ戻る</button><h1 style="margin-top:4px">${esc(a.name || a.shop || '（名称なし）')}</h1>
     <div class="band ${a.level}"><span><b>${esc(a.status)}</b><br><span class="note">${esc(a.type)}</span></span>${a.days != null && !a.archived ? `<span>${why}<br><b>${a.days}日</b></span>` : ''}</div>
     ${acts ? `<div class="acts">${acts}</div>` : ''}
@@ -446,8 +500,8 @@ function filePicker(el, files) {
 async function send(action, params) {
   if (DEMO) return demoSend(action, params);
   const r = await api(action, { token: store.get('portal_token'), ...params });
-  if (r.auth) { store.del('portal_token'); throw new Error('ログインの期限が切れました。画面を開き直してください') }
-  if (r.requests) { data.requests = r.requests; loadedAt = Date.now(); badge() }
+  if (r.auth) { signedOut(); throw new Error('ログインの期限が切れました。画面を開き直してください') }
+  if (r.requests) { sends++; data.requests = r.requests; loadedAt = Date.now(); badge() }
   if (!r.ok) throw new Error(r.error || '送信できませんでした');
   return r;
 }
@@ -650,9 +704,9 @@ $('tab-home').addEventListener('click', () => go('home'));
 $('tab-req').addEventListener('click', () => { reqTab = 'todo'; go('req') });
 $('tab-cases').addEventListener('click', () => { listScroll = 0; go('cases') });
 $('reload').addEventListener('click', async e => {
-  const b = e.currentTarget; b.disabled = true; b.textContent = '更新中';
+  busy(true);
   try { if (DEMO) showPortal(demoData()); else if (!await boot()) await signIn() } catch (x) { fail(x) }
-  b.disabled = false; b.textContent = '最新にする';
+  busy(false);
 });
 addEventListener('hashchange', route);
 // 画面に戻ってきたとき、1分以上たっていれば依頼だけ新しくする（入力中の画面は描き直さない）
@@ -686,7 +740,7 @@ function demoData() {
     requests: demoRequests(),
     anken: S.map((s, i) => ({
       id: String(i + 1), type: s[0], status: s[1], name: s[2], kana: s[3], rep: s[4], repKana: '', tel: `000-0000-00${10 + i}`, addr: s[7], tanto: s[5],
-      no: `S-${101 + i}`, content: '電子ブレーカー', juchuDate: today(-40 - i), folders: {}, days: s[6], level: s[6] >= 10 ? 'red' : s[6] >= 5 ? 'yellow' : '',
+      no: `S-${101 + i}`, content: '電子ブレーカー', product: '電子ブレーカー', count: '1', deal: [{ pay: 'ローン', price: 1320000, monthly: 11000, period: '120ヶ月' }, { pay: '現金', price: 880000 }, { pay: '口座振替', monthly: 9900, period: '84' }][i % 3], juchuDate: today(-40 - i), folders: {}, days: s[6], level: s[6] >= 10 ? 'red' : s[6] >= 5 ? 'yellow' : '',
       sinceKind: 'status', archived: s[1] === 'キャンセル', ...s[8]
     }))
   };
