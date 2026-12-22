@@ -501,7 +501,7 @@ function marks() {
 function refBox() {
   const el = $('ref');
   if (draft.ref) {
-    el.innerHTML = `<div class="box"><b>${esc(draft.ref.name)}</b><br><span class="note">${esc(draft.ref.sub)}</span>${draft.ref.type === 'free' ? '' : '<br><span class="note">電話・住所・内容・備考も相手に伝わります。金額は伝わりません。</span>'}<br><button type="button" class="text" id="unref">選び直す</button></div>`;
+    el.innerHTML = `<div class="box"><b>${esc(draft.ref.name)}</b><br><span class="note">${esc(draft.ref.sub)}</span><br><button type="button" class="text" id="unref">選び直す</button></div>`;
     $('unref').addEventListener('click', () => { draft.ref = null; refBox(); $('ref-q').focus() });
     return;
   }
