@@ -174,7 +174,7 @@ function loadScript(src) {
 }
 
 async function start() {
-  if (DEMO) return open(demoData());
+  if (DEMO) return showPortal(demoData());
   await loadScript('https://static.line-scdn.net/liff/edge/2/sdk.js');
   await liff.init({ liffId: CONFIG.LIFF_ID });
   if (store.get('portal_token') && await boot()) return;
@@ -204,11 +204,12 @@ async function boot() {
   const r = await api('portalBoot', { token: store.get('portal_token') });
   if (r.auth) { store.del('portal_token'); return false }
   if (!r.ok) throw new Error(r.error || 'データを読み込めませんでした');
-  open(r);
+  showPortal(r);
   return true;
 }
 
-function open(r) {
+// 名前を open にしない。ブラウザー本来の window.open を上書きし、LINEの中で外部リンクが開かなくなる
+function showPortal(r) {
   data = r; loadedAt = Date.now();
   tidy(data.anken);
   for (const a of data.anken) a.keys = FIELDS.map(([k, label]) => [fold(a[k]), label, a[k]]);
@@ -650,7 +651,7 @@ $('tab-req').addEventListener('click', () => { reqTab = 'todo'; go('req') });
 $('tab-cases').addEventListener('click', () => { listScroll = 0; go('cases') });
 $('reload').addEventListener('click', async e => {
   const b = e.currentTarget; b.disabled = true; b.textContent = '更新中';
-  try { if (DEMO) open(demoData()); else if (!await boot()) await signIn() } catch (x) { fail(x) }
+  try { if (DEMO) showPortal(demoData()); else if (!await boot()) await signIn() } catch (x) { fail(x) }
   b.disabled = false; b.textContent = '最新にする';
 });
 addEventListener('hashchange', route);
