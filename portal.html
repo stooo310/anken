@@ -111,8 +111,8 @@ button:disabled{opacity:.55;cursor:default}
 </head>
 <body>
 <header class="top"><div class="wrap"><strong>そーだんポータル</strong><button id="reload" hidden>最新にする</button></div></header>
-<main><div class="wrap"><p class="empty" id="old" role="status" style="margin-top:16px;padding:12px 16px" hidden>通信できなかったため、前回の内容を表示しています。</p></div><div class="wrap" id="view"><h1 class="note" style="font-size:16px" role="status">マイページを準備しています</h1><div aria-hidden="true"><div class="bone" style="height:52px"></div><div class="bone" style="height:92px"></div><div class="counts"><div class="bone" style="height:104px"></div><div class="bone" style="height:104px"></div></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div></div></div></main>
-<nav id="nav" hidden aria-label="メニュー"><div class="wrap"><button id="tab-home">マイページ</button><button id="tab-req">依頼<span class="badge" id="badge" hidden></span></button><button id="tab-cases">案件</button></div></nav>
+<main><div class="wrap"><p class="empty" id="old" role="status" style="margin-top:16px;padding:12px 16px" hidden>通信できなかったため、前回の内容を表示しています。</p></div><div class="wrap" id="view"><h1 class="note" style="font-size:16px" role="status">読み込んでいます</h1><div aria-hidden="true"><div class="bone" style="height:52px"></div><div class="bone" style="height:44px"></div><div class="bone" style="height:50px"></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div></div></div></main>
+<nav id="nav" hidden aria-label="メニュー"><div class="wrap"><button id="tab-req">依頼<span class="badge" id="badge" hidden></span></button><button id="tab-home">マイページ</button><button id="tab-cases">案件</button></div></nav>
 
 <script>
 // ============================================================
@@ -252,7 +252,7 @@ function showPortal(r) {
   if (first) return route();
   // 入力中の画面は描き直さない。描き直すときも、見ていた位置を保つ
   const at = document.activeElement, form = view.querySelector('form:not([hidden])');
-  if (form || (view.contains(at) && at.matches('input,select,textarea'))) { badge(); if ($('list')) draw(); return }
+  if (form || (view.contains(at) && at.matches('input,select,textarea'))) { badge(); if ($('list')) draw(); if ($('reqs')) reqDraw(); return }
   const y = scrollY;
   route(); scrollTo(0, y);
 }
@@ -282,15 +282,15 @@ function fail(e) {
   $('retry').addEventListener('click', () => location.reload());
 }
 
-// ---------- 画面の切替（#home / #cases / #case-ID。戻るボタンが使える） ----------
+// ---------- 画面の切替（#req / #home / #cases / #case-ID。何もなければ依頼。戻るボタンが使える） ----------
 let listScroll = 0;
 function route() {
   if (!data) return;
   const h = location.hash.slice(1);
   const c = h.startsWith('case-') && data.anken.find(a => a.id === h.slice(5));
-  const cases = c || h === 'cases';
+  const cases = h === 'cases' || h.startsWith('case-');
   const q = h.startsWith('req-') && data.requests.find(r => r.id === h.slice(4));
-  const reqs = h === 'req' || h === 'new' || h.startsWith('req-');
+  const reqs = !cases && h !== 'home';
   for (const t of ['home', 'req', 'cases']) $('tab-' + t).removeAttribute('aria-current');
   $(cases ? 'tab-cases' : reqs ? 'tab-req' : 'tab-home').setAttribute('aria-current', 'page');
   badge();
