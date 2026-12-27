@@ -881,7 +881,7 @@ function yomiScore(s) {
 // 自動で保存した分。人に見てほしいものが先に並ぶ。auto がないのは、前の版のサーバー
 function yomiAuto(a) {
   if (!a) return '';
-  const why = { 抜き取り: '抜き取りのチェックです。単価とお客様の名義を、書類と見比べてください', 名義: 'お客様の名義が、案件の名前と違うようです', 単価: '書類の単価が、公式の単価の表と違います。「中身を見る」で両方の値を見られます' };
+  const why = { 抜き取り: '抜き取りのチェックです。単価とお客様の名義を、書類と見比べてください', 名義: 'お客様の名義が、案件の名前と違うようです', 年: '料金月の年が、再エネ賦課金の単価と合いません。書類の年を見てください', 単価: '書類の単価が、公式の単価の表と違います。「中身を見る」で両方の値を見られます' };
   return `<h2 style="margin-top:28px">自動の保存</h2><p class="note" style="margin:0">${a.on ? '検算が合った電気明細を、自動で保存しています。ほかの書類は、読めたものを「AI読み取り」の印付きで保存します。契約の更新が近づいたら、人がチェックします。' : '自動の保存は止まっています。'}<button class="text" data-yomi-switch="${a.on ? '' : '1'}">${a.on ? '自動の保存を止める' : '自動の保存を始める'}</button></p>
     ${a.total ? `<button class="text" data-yomi-auto>${ym.auto ? '閉じる' : `自動で保存した書類を見る（${a.total}件${a.look ? `、見てほしいもの${a.look}件` : ''}）`}</button>` : ''}
     ${ym.auto ? `<ul class="hoi">${a.items.map(i => `<li><div><span><strong>${esc(i.name)}</strong><small>${esc(i.by)}</small></span><button class="text" data-yomi-file="${esc(i.id)}">書類を見る</button></div>${why[i.yomi.auto] ? `<p style="margin:4px 0"><b>${why[i.yomi.auto]}</b></p>` : ''}${yomiArea(i)}${ym.form?.id === i.id ? '' : `${why[i.yomi.auto] ? `<button class="text" data-yomi-seen="${esc(i.id)}">チェックした</button>　` : ''}<button class="text" data-yomi-drop="${esc(i.id)}">この書類を取り消す</button>`}</li>`).join('')}</ul>` : ''}`;
