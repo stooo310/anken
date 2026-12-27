@@ -120,8 +120,9 @@ button:disabled{opacity:.55;cursor:default}
 .hoi{list-style:none;margin:12px 0 0;padding:0;border-top:1px solid var(--line)}.hoi li{border-bottom:1px solid var(--line);padding:8px 0}
 .hoi li>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:12px}.hoi strong,.hoi small{display:block;overflow-wrap:anywhere;line-height:1.4}.hoi small{font-size:14px;color:var(--sub)}.hoi li>div .text{flex:none}
 .hoi input{width:100%;height:48px;border-radius:12px;border:2px solid var(--line);background:var(--bg);padding:0 14px;margin:4px 0 8px}
-.bill{padding:4px 0 8px}.bill label{display:block;font-weight:700;margin:12px 0 2px}.bill .main{margin-top:12px}.bill .pick button{min-width:92px;text-align:center}.bill .two{display:grid;grid-template-columns:1fr 1fr}.bill .two button{padding:0 4px;font-size:15px}
-.pays .money{flex:none;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}.pays .tag{margin-top:4px}
+.bill{padding:4px 0 8px}.bill label{display:block;font-weight:700;margin:12px 0 2px}.bill .main{margin-top:12px}.bill .pick button{min-width:92px;text-align:center}.yitems{margin:12px 0 0}.yitems summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--blue);cursor:pointer}.yitems h3{font-size:16px;margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line)}.hoi .bill .ysecret{display:flex;gap:12px;align-items:center;min-height:44px;margin-top:14px}.hoi .ysecret input{width:22px;height:22px;flex:none;margin:0}.bill .two{display:grid;grid-template-columns:1fr 1fr}.bill .two button{padding:0 4px;font-size:15px}
+.pays .money{flex:none;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}.pays .tag{margin-top:4px}.pays .tag.yellow{background:var(--yelbg)}.pays .tag.red{background:var(--redbg)}
+.csv li>label{display:flex;align-items:center;gap:12px;min-height:44px}.csv li>label input{width:24px;height:24px;flex:none;margin:0;padding:0}.csv li>label span:nth-child(2){flex:1}
 .band b.money{font-size:26px;font-variant-numeric:tabular-nums}
 </style>
 </head>
@@ -214,7 +215,7 @@ function busy(on) { const b = $('reload'); b.disabled = on; b.textContent = on ?
 
 // 前回の内容の控え。金額は残さず、3日たったものと、ログインが切れた人のものは消す
 const LAST_DAYS = 3;
-function lastSave(r) { store.set('portal_last', JSON.stringify({ at: Date.now(), r: { ...r, anken: r.anken.map(({ deal, ...a }) => a), hoihoi: r.hoihoi && { ...r.hoihoi, payees: [], items: r.hoihoi.items.map(({ payee, amount, due, ...i }) => i) }, requests: r.requests.map(({ values, ...q }) => ({ ...q, log: q.log.map(l => l.act === '内容の直し' ? { ...l, note: '' } : l) })) } })) }
+function lastSave(r) { store.set('portal_last', JSON.stringify({ at: Date.now(), r: { ...r, anken: r.anken.map(({ deal, ...a }) => a), hoihoi: r.hoihoi && { ...r.hoihoi, payees: [], items: r.hoihoi.items.map(({ payee, amount, due, yomi, ...i }) => ({ ...i, yomi: yomi && { ...yomi, rows: [], n: 0 } })) }, requests: r.requests.map(({ values, ...q }) => ({ ...q, log: q.log.map(l => l.act === '内容の直し' ? { ...l, note: '' } : l) })) } })) }
 function lastRead() {
   try {
     const x = JSON.parse(store.get('portal_last'));
@@ -225,7 +226,7 @@ function lastRead() {
 }
 function signedOut() { store.del('portal_token'); store.del('portal_last') }
 // ログインし直せなかったときは、前回の内容を画面からも消す
-function hideData() { data = null; hoi.pays = hoi.form = null; $('nav').hidden = true; $('reload').hidden = true; $('old').hidden = true }
+function hideData() { data = null; hoi.pays = hoi.form = fk.data = fk.form = ym.list = ym.form = null; $('nav').hidden = true; $('reload').hidden = true; $('old').hidden = true }
 
 function lineLogin() { liff.login({ redirectUri: location.origin + location.pathname }) }
 
@@ -311,7 +312,7 @@ function route() {
   $(cases ? 'tab-cases' : reqs ? 'tab-req' : 'tab-home').setAttribute('aria-current', 'page');
   badge();
   if (h !== 'pay' && hoi.form?.list) hoi.form = null;
-  if (h === 'new') { compose(); scrollTo(0, 0) } else if (h === 'pay' && data.hoihoi?.pay) { payView(); scrollTo(0, 0) } else if (h === 'flow' && boss()) { reqBack = 'flow'; flowView(); scrollTo(0, 0) } else if (q) { reqDetail(q); scrollTo(0, 0) } else if (reqs) { reqBack = 'req'; reqList(); if (reqJump) $('reqtabs').scrollIntoView(); else scrollTo(0, 0); reqJump = false } else if (c) { detail(c); scrollTo(0, 0) } else if (cases) { list(); scrollTo(0, listScroll) } else { home(); scrollTo(0, 0) }
+  if (h === 'new') { compose(); scrollTo(0, 0) } else if (h === 'pay' && data.hoihoi?.pay) { payView(); scrollTo(0, 0) } else if (h === 'yomi' && data.hoihoi?.pay && data.hoihoi.kinds?.length) { yomiView(); scrollTo(0, 0) } else if (h === 'csv' && data.hoihoi?.pay?.csv) { csvView(); scrollTo(0, 0) } else if (h === 'flow' && boss()) { reqBack = 'flow'; flowView(); scrollTo(0, 0) } else if (q) { reqDetail(q); scrollTo(0, 0) } else if (reqs) { reqBack = 'req'; reqList(); if (reqJump) $('reqtabs').scrollIntoView(); else scrollTo(0, 0); reqJump = false } else if (c) { detail(c); scrollTo(0, 0) } else if (cases) { list(); scrollTo(0, listScroll) } else { home(); scrollTo(0, 0) }
 }
 const go = h => {
   // LINEはURLの#の後ろにログイン情報を入れてくる。LINEの準備が終わるまでURLを書き換えない
@@ -456,12 +457,12 @@ function hoiDraw(caseId = '') {
   const pays = windows.filter(w => w.flow === '支払').map(w => w.key), todo = i => pays.includes(i.window) && !i.kind, left = items.filter(todo);
   const list = caseId ? items.filter(i => i.ankenId === caseId) : [...left, ...items.filter(i => !todo(i))], shown = hoi.all ? list : list.slice(0, 3), back = refocus();
   box.dataset.case = caseId;
-  box.innerHTML = `${caseId ? '' : `<div class="slots">${windows.map(w => `<label><svg viewBox="0 0 64 58" aria-hidden="true"><path class="p" d="M17 3h30v42H17z"/><g class="i">${HOI_ICONS[w.icon] || HOI_ICONS.memo}</g><path class="b" d="M4 38h56v20H4z"/></svg><b>${esc(w.label)}</b><small>${esc(w.note)}</small><input type="file" multiple accept="${HOI_TYPES}" data-win="${esc(w.key)}"></label>`).join('')}</div>${data.hoihoi.pay ? `<p style="text-align:center;margin:8px 0 0"><button class="text" data-pay-open>支払予定を見る${data.hoihoi.pay.wait ? `（入力待ち${data.hoihoi.pay.wait}件）` : ''}</button></p>` : ''}`}
+  box.innerHTML = `${caseId ? '' : `<div class="slots">${windows.map(w => `<label><svg viewBox="0 0 64 58" aria-hidden="true"><path class="p" d="M17 3h30v42H17z"/><g class="i">${HOI_ICONS[w.icon] || HOI_ICONS.memo}</g><path class="b" d="M4 38h56v20H4z"/></svg><b>${esc(w.label)}</b><small>${esc(w.note)}</small><input type="file" multiple accept="${HOI_TYPES}" data-win="${esc(w.key)}"></label>`).join('')}</div>${data.hoihoi.pay ? `<p style="text-align:center;margin:8px 0 0"><button class="text" data-pay-open>支払予定を見る${data.hoihoi.pay.wait ? `（入力待ち${data.hoihoi.pay.wait}件）` : ''}</button></p>` : ''}${data.hoihoi.yomiWait ? `<p style="text-align:center;margin:0"><button class="text" data-yomi-open>書類の種類を確かめる（${data.hoihoi.yomiWait}件）</button></p>` : ''}`}
     <div role="status">${wait.length ? `<p class="box" style="margin:10px 0 0">入れています（残り${wait.length}件）。この画面を開いたままお待ちください。</p>` : hoi.note ? `<p class="box" style="margin:10px 0 0">${esc(hoi.note)}</p>` : ''}</div>
     ${bad.map(x => `<div class="box" style="margin-top:10px"><p class="err" style="margin:0">${esc(x.err.startsWith(x.file.name) ? x.err : x.file.name + ' は入っていません。' + x.err)}</p><button class="text" data-hoi-retry="${hoi.queue.indexOf(x)}">もう一度入れる</button>　<button class="text" data-hoi-drop="${hoi.queue.indexOf(x)}">やめる</button></div>`).join('')}
     ${!caseId && left.length > 1 ? `<button class="text" data-bill-all>${left.length}件をまとめて領収書にする</button>` : ''}
     ${shown.length ? `<ul class="hoi">${shown.map(i => pays.includes(i.window) ? `<li>${billRow(i)}</li>` : `<li><div><span><strong>${esc(i.name)}</strong><small>${esc(name(i.window))}に入りました${i.copied ? '。案件のフォルダにもコピーしました' : ''}</small></span><button class="text" data-hoi-undo="${esc(i.id)}" aria-label="${esc(i.name)}を取り消す">取り消す</button></div>
-      ${i.window !== 'self' ? '' : hoi.pick === i.id ? `<input type="search" id="hoi-q" aria-label="案件を検索" placeholder="会社名・住所・電話で検索" value="${esc(hoi.q)}"><ul class="found" id="hoi-found"></ul>` : `<button class="text" data-hoi-pick="${esc(i.id)}">${i.ankenId ? '案件を変える' : '案件を付ける'}</button>`}</li>`).join('')}</ul>
+      ${i.window !== 'self' ? '' : hoi.pick === i.id ? `<input type="search" id="hoi-q" aria-label="案件を検索" placeholder="会社名・住所・電話で検索" value="${esc(hoi.q)}"><ul class="found" id="hoi-found"></ul>` : `<button class="text" data-hoi-pick="${esc(i.id)}">${i.ankenId ? '案件を変える' : '案件を付ける'}</button>`}${windows.find(w => w.key === i.window)?.read ? yomiArea(i) : ''}</li>`).join('')}</ul>
       ${list.length > 3 ? `<button class="text" data-hoi-all>${hoi.all ? '3件だけにする' : `最近の${list.length}件をすべて見る`}</button>` : ''}` : ''}`;
   hoiFound(); back();
 }
@@ -482,13 +483,14 @@ function billArea(i, list) {
   if (i.paidAt) return '';
   if (!f && i.kind) return `<button class="text" data-bill-edit="${id}">直す</button>`;
   const kind = f ? f.kind : '';
-  return `<form class="bill" data-bill-form="${id}" novalidate><div class="pick" role="group" aria-label="種類">${['請求書', '領収書'].map(k => `<button type="button" data-bill-kind="${k}" data-id="${id}" aria-pressed="${k === kind}">${k}</button>`).join('')}</div>
+  const tag = f ? 'form' : 'div'; // 入力中でなければ form にしない（form があると、最新の内容に描き直されない）
+  return `<${tag} class="bill" data-bill-form="${id}" novalidate><div class="pick" role="group" aria-label="種類">${['請求書', '領収書'].map(k => `<button type="button" data-bill-kind="${k}" data-id="${id}" aria-pressed="${k === kind}">${k}</button>`).join('')}</div>
     ${kind === '請求書' ? `<label for="b-payee">支払先</label><input id="b-payee" data-b="payee" list="b-payees" autocomplete="off" maxlength="60" value="${esc(f.payee)}"><datalist id="b-payees">${(data.hoihoi.payees || []).map(p => `<option value="${esc(p)}">`).join('')}</datalist>
     <label for="b-amount">金額（税込）</label><input id="b-amount" data-b="amount" inputmode="numeric" autocomplete="off" placeholder="44000" value="${esc(f.amount)}">
     <label for="b-due">支払日</label><div class="pick two">${[['今月末', monthEnd(0)], ['来月末', monthEnd(1)]].map(([l, d]) => `<button type="button" data-bill-due="${d}" aria-pressed="${f.due === d}">${l} ${jp(d)}</button>`).join('')}</div><input type="date" id="b-due" data-b="due" style="margin-top:8px" value="${esc(f.due)}">
     <button class="main">保存する</button>` : ''}
     ${f?.err ? `<p class="err" role="alert" style="margin:8px 0 0">${esc(f.err)}</p>` : ''}
-    ${f ? `<button type="button" class="text" data-bill-close>閉じる</button>　` : ''}${f && list ? `<button type="button" class="text" data-bill-undo="${id}">この書類を取り消す</button>` : ''}</form>`;
+    ${f ? `<button type="button" class="text" data-bill-close>閉じる</button>　` : ''}${f && list ? `<button type="button" class="text" data-bill-undo="${id}">この書類を取り消す</button>` : ''}</${tag}>`;
 }
 function billRow(i) {
   const bill = i.kind === '請求書' && i.payee;
@@ -513,9 +515,10 @@ function payDraw(note = '') {
     <div class="chips" id="paymonths">${months.map(m => `<button data-pay-month="${m}" aria-pressed="${m === hoi.month}">${monthName(m)} ${money(sum(of(m)))}</button>`).join('')}</div>
     <div class="band" style="margin-top:10px"><span><b>これから払う</b><br><small>${rest.length}件</small></span><b class="money">${money(sum(rest))}</b></div>
     ${rest.length < list.length ? `<p class="note" style="margin:8px 0 0">${monthName(hoi.month)}の合計 ${money(sum(list))}、支払済み ${money(sum(list) - sum(rest))}</p>` : ''}
+    ${data.hoihoi.pay.csv ? '<button class="main" data-csv-open>振込CSVを作る</button>' : ''}
     ${wait.length ? `<h2>入力待ち ${wait.length}件<span class="note" style="font-weight:400">　合計に入っていません</span></h2><ul class="hoi pays">${wait.map(i => `<li><div><span><strong>${esc(i.name)}</strong><small>${esc(i.by)}</small></span>${file(i)}</div>${billArea(i, true)}</li>`).join('')}</ul><h2>${monthName(hoi.month)}に払うもの</h2>` : ''}
-    ${list.length ? `<ul class="hoi pays">${list.map(i => `<li><div><span><strong>${esc(i.payee)}</strong><small>${jp(i.due)}　${esc(i.by)}</small>${i.paidAt ? '<span class="tag">支払済み</span>' : ''}${late(i) ? '<span class="tag red">支払日を過ぎています</span>' : ''}${twin(i) ? '<span class="tag yellow">同じ支払先・同じ金額があります</span>' : ''}</span><span class="money">${money(i.amount)}</span></div>
-      <button class="text" data-bill-paid="${esc(i.id)}">${i.paidAt ? '支払済みを戻す' : '支払済みにする'}</button>　${file(i)}　${billArea(i, true)}</li>`).join('')}</ul>` : `<p class="empty" style="margin-top:12px">${monthName(hoi.month)}に支払う請求書はありません。</p>`}`;
+    ${list.length ? `<ul class="hoi pays">${list.map(i => `<li><div><span><strong>${esc(i.payee)}</strong><small>${jp(i.due)}　${esc(i.by)}</small>${i.paidAt ? '<span class="tag">支払済み</span>' : i.held ? '<span class="tag">振込CSVを作成済み</span>' : ''}${late(i) ? '<span class="tag red">支払日を過ぎています</span>' : ''}${twin(i) ? '<span class="tag yellow">同じ支払先・同じ金額があります</span>' : ''}</span><span class="money">${money(i.amount)}</span></div>
+      ${i.held ? '' : `<button class="text" data-bill-paid="${esc(i.id)}">${i.paidAt ? '支払済みを戻す' : '支払済みにする'}</button>　`}${file(i)}　${i.held ? '' : billArea(i, true)}</li>`).join('')}</ul>` : `<p class="empty" style="margin-top:12px">${monthName(hoi.month)}に支払う請求書はありません。</p>`}`;
   const on = box.querySelector('#paymonths [aria-pressed=true]'); $('paymonths').scrollLeft = on.offsetLeft - 16; // 選んだ月を見える位置に出す
   back();
 }
@@ -540,6 +543,7 @@ view.addEventListener('click', async e => {
   const b = e.target.closest('#hoi button,#pay button'); if (!b) return;
   const d = b.dataset, list = !!$('pay'), edit = (i, kind) => { hoi.form = { id: i.id, kind, payee: i.payee || '', amount: i.amount || '', due: i.due || '', base: i.editedAt || '', list } };
   if (d.payOpen !== undefined) return go('pay');
+  if (d.csvOpen !== undefined) return go('csv');
   if (d.payMonth) { hoi.month = d.payMonth; hoi.form = null; return payDraw() }
   if (d.billEdit) { const i = billOf(d.billEdit); edit(i, i.kind); return billDraw() }
   if (d.billClose !== undefined) { hoi.form = null; return billDraw() }
@@ -562,6 +566,227 @@ view.addEventListener('click', async e => {
       const f = await send('portalHoihoiFile', { id: i.id }), img = new Image();
       img.className = 'shot'; img.alt = i.name; img.src = `data:${/^image\//.test(f.mime) ? f.mime : 'image/jpeg'};base64,${f.data}`; li.append(img);
     } catch (x) { return payDraw(x.message) }
+    b.disabled = false;
+  }
+});
+// ---------- 振込CSV（代表だけ。口座と金額はスマホに残さない） ----------
+const TYPES = { 1: '普通', 2: '当座', 4: '貯蓄' };
+const fk = { data: null, pick: {}, form: null, ask: '', note: '', banks: null, branches: {} }; // pick＝チェックを付け外しした請求書。form＝入力中の口座。ask＝取り消してよいか聞いているCSV
+// 銀行で使える半角の文字にそろえる。Furikomi.gs の furikomiKana_ と同じ決まり
+const KANA_FULL = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン\u3099\u309aァィゥェォャュョッー', KANA_HALF = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｵﾝﾞﾟｱｲｳｴｵﾔﾕﾖﾂ-';
+function kana(s) {
+  s = String(s || '').normalize('NFKC').toUpperCase().replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 96)).replace(/[・\s]+/g, ' ').replace(/[‐-―−]/g, '-').trim();
+  for (const [w, k] of [['株式会社|\\(株\\)|カブシキ[カガ]イシャ', 'カ'], ['有限会社|\\(有\\)|ユウゲン[カガ]イシャ', 'ユ'], ['合同会社|\\(同\\)|ゴウドウ[カガ]イシャ', 'ド']]) s = s.replace(new RegExp(`^(${w})\\s*`), k + ')').replace(new RegExp(`\\s*(${w})$`), '(' + k);
+  return [...s.normalize('NFD')].map(c => KANA_HALF[KANA_FULL.indexOf(c)] || c).join('');
+}
+const account = s => `${s.bankName || '銀行' + s.bankCode} ${s.branchName || '支店' + s.branchCode} ${TYPES[s.type] || ''} ${s.number} ${s.kana}`;
+// 銀行と支店の名前から番号を引く表（zengin-code、MITライセンス）。送るのは銀行の番号だけ。読めないときは番号を直接入れる
+const BANKS = 'https://raw.githubusercontent.com/zengin-code/source-data/master/data/';
+async function bankList(code) {
+  const get = async path => { const r = await fetch(BANKS + path); if (!r.ok) throw new Error(path); return Object.values(await r.json()) };
+  try { if (DEMO) return demoBanks(code); if (!code) return fk.banks ||= await get('banks.json'); return fk.branches[code] ||= await get(`branches/${code}.json`) } catch (e) { console.error(e); return [] }
+}
+async function csvView() {
+  fk.pick = {}; fk.form = null; fk.ask = fk.note = '';
+  view.innerHTML = `<button class="back" data-pay-back>支払予定へ戻る</button><h1 style="margin-top:4px">振込CSV</h1><div id="csv"><p class="note" role="status">読み込んでいます</p></div>`;
+  try { await send('portalFurikomiList', {}); csvDraw() } catch (x) { const el = $('csv'); if (el) el.innerHTML = `<p class="err" role="alert">${esc(x.message)}</p>` }
+}
+// 選んだ月までに支払う、まだ払っていない請求書を、支払先ごとにまとめる
+function csvRows() {
+  const twin = (l, i) => l.some(x => x !== i && plain(x.payee) === plain(i.payee) && x.amount === i.amount && x.due.slice(0, 7) === i.due.slice(0, 7)), map = new Map(), month = hoi.month || today().slice(0, 7);
+  const all = hoi.pays.filter(i => i.kind), list = all.filter(i => !i.paidAt && !fk.data.held[i.id] && i.due.slice(0, 7) <= month).sort((a, b) => a.due.localeCompare(b.due));
+  for (const i of list) {
+    const m = fk.data.match[i.payee], saki = fk.data.saki.find(s => s.id === m), key = saki?.id || i.payee;
+    if (!map.has(key)) map.set(key, { payee: saki?.payee || i.payee, saki, double: m === 'double', bills: [] });
+    const same = twin(all, i), ok = !!saki?.ok; // 二重かもしれない請求書は、自分で選ぶまで入れない
+    map.get(key).bills.push({ ...i, twin: same, ok, on: ok && (fk.pick[i.id] ?? !same) });
+  }
+  return [...map.values()];
+}
+function csvDraw() {
+  const box = $('csv'); if (!box || !fk.data) return;
+  const back = refocus(), rows = csvRows(), on = rows.flatMap(g => g.bills.filter(i => i.on)), sum = on.reduce((n, i) => n + Number(i.amount), 0), count = rows.filter(g => g.bills.some(i => i.on)).length;
+  const month = hoi.month || today().slice(0, 7), live = fk.data.files.filter(f => f.state === '作成済み'), done = fk.data.files.filter(f => f.state !== '作成済み');
+  const when = f => new Date(f.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const get = f => `<button class="text" data-csv-file="${esc(f.id)}">ファイルを受け取る</button>`;
+  box.innerHTML = `<div role="status">${fk.note ? `<p class="box" style="margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(fk.note)}</p>` : ''}</div>
+    ${live.map(f => `<div class="box" style="margin-bottom:12px"><b>${when(f)}に作ったCSV　${f.count}件 ${money(f.total)}</b>
+      <p class="note" style="margin:4px 0">銀行の「一括振込」でアップロードし、件数と合計が同じか確かめて承認します。Excelで開いて保存し直すと、番号の先頭の0が消えます。</p>${get(f)}
+      ${fk.ask === f.id ? `<p style="margin:8px 0"><b>銀行にアップロードしていませんか？</b><br>アップロードした分を取り消すと、二重に振り込むおそれがあります。</p><div class="acts"><button data-csv-end="${esc(f.id)}">アップロードしていないので取り消す</button><button data-csv-ask="">やめる</button></div>`
+      : `<div class="acts"><button class="go" data-csv-end="${esc(f.id)}" data-done="1">振り込んだ</button><button data-csv-ask="${esc(f.id)}">取り消す</button></div>`}</div>`).join('')}
+    <h2>${monthName(month)}までに払う請求書</h2>
+    ${rows.length ? `<ul class="hoi pays csv">${rows.map((g, n) => `<li><div><span><strong>${esc(g.payee)}</strong><small>${g.saki ? esc(account(g.saki)) : ''}</small></span><span class="money">${money(g.bills.reduce((n, i) => n + Number(i.amount), 0))}</span></div>
+      ${g.double ? '<p class="err" style="margin:4px 0">口座が2つ登録されています。設定シートで1つにしてください。</p>' : g.saki?.ok ? '' : `<span class="tag yellow">${g.saki ? g.saki.bad ? esc(g.saki.bad) : '口座をまだ確かめていません' : '口座がありません'}</span>`}
+      ${g.bills.map(i => `<label><input type="checkbox" data-csv-pick="${esc(i.id)}" ${i.on ? 'checked' : ''} ${i.ok ? '' : 'disabled'}><span>${jp(i.due)}${i.payee === g.payee ? '' : '　' + esc(i.payee)}${i.twin ? '<br><span class="tag yellow">同じ支払先・同じ金額があります</span>' : ''}</span><span>${money(i.amount)}</span></label>`).join('')}
+      ${g.double ? '' : fk.form?.key === g.payee ? sakiForm() : `<button class="text" data-saki-open="${n}">${g.saki ? g.saki.ok ? '口座を直す' : '口座を確かめる' : '口座を入れる'}</button>`}</li>`).join('')}</ul>
+      <button class="main" data-csv-make ${on.length ? '' : 'disabled'}>${on.length ? `CSVを作る（${count}件 ${money(sum)}）` : '入れる請求書を選んでください'}</button>` : '<p class="empty">CSVに入れる請求書はありません。</p>'}
+    ${done.length ? `<h2>これまでのCSV</h2><ul class="hoi pays">${done.map(f => `<li><div><span><strong>${f.count}件 ${money(f.total)}</strong><small>${when(f)}　${esc(f.state)}</small></span>${get(f)}</div></li>`).join('')}</ul>` : ''}`;
+  back(); bankDraw();
+}
+function sakiForm() {
+  const f = fk.form, others = f.id ? [] : fk.data.saki, k = kana(f.kana);
+  return `<form class="bill" id="saki" novalidate>
+    ${others.length ? `<label for="s-same">登録済みの口座から選ぶ（名前の書き方が違うだけのとき）</label><select id="s-same" style="width:100%;height:48px"><option value="">選ばない</option>${others.map(s => `<option value="${esc(s.id)}">${esc(s.payee)}　${esc(account(s))}</option>`).join('')}</select>` : ''}
+    <label for="s-bank">銀行</label><input id="s-bank" data-s="bank" autocomplete="off" placeholder="名前か4桁の番号" value="${esc(f.bank)}"><ul class="found" id="s-banks"></ul>
+    <label for="s-branch">支店</label><input id="s-branch" data-s="branch" autocomplete="off" placeholder="名前か3桁の番号" value="${esc(f.branch)}"><ul class="found" id="s-branches"></ul>
+    <label>預金の種類</label><div class="pick" role="group" aria-label="預金の種類">${Object.entries(TYPES).map(([v, l]) => `<button type="button" data-saki-type="${v}" aria-pressed="${f.type === v}">${l}</button>`).join('')}</div>
+    <label for="s-number">口座番号</label><input id="s-number" data-s="number" inputmode="numeric" autocomplete="off" value="${esc(f.number)}">
+    <label for="s-kana">口座名義（カナ）</label><input id="s-kana" data-s="kana" autocomplete="off" placeholder="カブシキガイシャ ミホン" value="${esc(f.kana)}"><small id="s-half">${k ? 'CSVに入る形：' + esc(k) : ''}</small>
+    <label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="s-fee" ${f.fee === '2' ? 'checked' : ''} style="width:24px;height:24px;margin:0;flex:none">振込手数料は先方の負担</label>
+    <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="s-ok" ${f.checked ? 'checked' : ''} style="width:24px;height:24px;margin:0;flex:none">電話や前回の振込など、請求書とは別の方法で口座を確かめた</label>
+    <button class="main">保存する</button>${f.err ? `<p class="err" role="alert" style="margin:8px 0 0">${esc(f.err)}</p>` : ''}
+    <button type="button" class="text" data-saki-close>閉じる</button></form>`;
+}
+// 銀行と支店の候補。番号が決まっていれば出さない
+async function bankDraw() {
+  const f = fk.form; if (!f || !$('s-banks')) return;
+  const show = async (box, q, code, bank, key) => {
+    const w = fold(q).replace(/(銀行|支店)$/, '');
+    const list = code || !w || (key === 'branch' && !f.bankCode) ? [] : (await bankList(bank)).filter(b => fold(b.name).includes(w) || fold(b.kana).includes(w) || b.hira.includes(q) || b.code === w);
+    list.sort((a, b) => (fold(b.name) === w) - (fold(a.name) === w) || (fold(b.name).startsWith(w)) - (fold(a.name).startsWith(w)));
+    if (fk.form === f && f[key] === q && $(box)) $(box).innerHTML = list.slice(0, 6).map(b => `<li><button type="button" data-saki-pick="${key}" data-code="${esc(b.code)}" data-name="${esc(b.name)}">${esc(b.name)}<small>${esc(b.code)}</small></button></li>`).join('');
+  };
+  await Promise.all([show('s-banks', f.bank, f.bankCode, '', 'bank'), show('s-branches', f.branch, f.branchCode, f.bankCode, 'branch')]);
+}
+async function csvSend(action, p, note) {
+  try { await send(action, p); fk.form = null; fk.ask = ''; fk.note = note } catch (x) { if (fk.form) fk.form.err = x.message; else fk.note = x.message }
+  csvDraw(); if (!fk.form) scrollTo(0, 0);
+}
+view.addEventListener('input', e => {
+  const f = fk.form, k = e.target.dataset.s; if (!f || !k) return;
+  f[k] = e.target.value;
+  if (k === 'kana') $('s-half').textContent = kana(f.kana) && 'CSVに入る形：' + kana(f.kana);
+  // 名前を打ち直したら、前に選んだ番号は使わない。番号だけならそのまま使う
+  if (k === 'bank') { const n = f.bank.normalize('NFKC').trim(); f.bankCode = /^\d{4}$/.test(n) ? n : ''; f.bankName = '' }
+  if (k === 'branch') { const n = f.branch.normalize('NFKC').trim(); f.branchCode = /^\d{3}$/.test(n) ? n : ''; f.branchName = '' }
+  if (k === 'bank' || k === 'branch') bankDraw();
+});
+view.addEventListener('change', e => {
+  const t = e.target, f = fk.form;
+  if (t.dataset.csvPick) { fk.pick[t.dataset.csvPick] = t.checked; csvDraw() }
+  if (f && t.id === 's-fee') f.fee = t.checked ? '2' : '';
+  if (f && t.id === 's-ok') f.checked = t.checked;
+  if (f && t.id === 's-same' && t.value) { t.disabled = true; csvSend('portalFurikomiName', { id: t.value, payee: f.payee }, `${f.payee}を登録済みの口座に結び付けました。`) }
+});
+view.addEventListener('submit', async e => {
+  if (e.target.id !== 'saki') return;
+  e.preventDefault();
+  const f = fk.form, b = e.target.querySelector('.main'); b.disabled = true;
+  // 番号で入れた銀行と支店は、名前を引いて一緒に残す
+  if (f.bankCode && !f.bankName) f.bankName = (await bankList()).find(x => x.code === f.bankCode)?.name || '';
+  if (f.branchCode && !f.branchName) f.branchName = (await bankList(f.bankCode)).find(x => x.code === f.branchCode)?.name || '';
+  const { id, payee, bankCode, bankName, branchCode, branchName, type, number, fee, checked, base } = f;
+  csvSend('portalFurikomiSaki', { id, payee, bankCode, bankName, branchCode, branchName, type, number, kana: f.kana, fee, checked, base }, `${payee}の口座を保存しました。`);
+});
+view.addEventListener('click', async e => {
+  const b = e.target.closest('#csv button,[data-pay-back]'); if (!b) return;
+  const d = b.dataset;
+  if (d.payBack !== undefined) return go('pay');
+  if (d.sakiOpen) {
+    const g = csvRows()[d.sakiOpen], s = g.saki || {};
+    fk.form = { key: g.payee, id: s.id || '', payee: g.payee, bank: s.bankName || s.bankCode || '', bankCode: s.bankCode || '', bankName: s.bankName || '', branch: s.branchName || s.branchCode || '', branchCode: s.branchCode || '', branchName: s.branchName || '', type: s.type || '1', number: s.number || '', kana: s.kana || '', fee: s.fee || '', checked: false, base: s.editedAt || '' };
+    return csvDraw();
+  }
+  if (d.sakiClose !== undefined) { fk.form = null; return csvDraw() }
+  if (d.sakiType) { fk.form.type = d.sakiType; return csvDraw() }
+  if (d.sakiPick) {
+    const f = fk.form, k = d.sakiPick; f[k] = f[k + 'Name'] = d.name; f[k + 'Code'] = d.code;
+    if (k === 'bank') f.branch = f.branchCode = f.branchName = '';
+    csvDraw(); return $(k === 'bank' ? 's-branch' : 's-number').focus();
+  }
+  if (d.csvAsk !== undefined) { fk.ask = d.csvAsk; return csvDraw() }
+  if (d.csvEnd) { b.disabled = true; return csvSend('portalFurikomiEnd', { id: d.csvEnd, done: !!d.done }, d.done ? '入っていた請求書を支払済みにしました。' : 'CSVを取り消し、請求書を元に戻しました。') }
+  if (d.csvMake !== undefined) {
+    b.disabled = true; b.textContent = '作っています';
+    const on = csvRows().flatMap(g => g.bills.filter(i => i.on).map(i => ({ id: i.id, base: i.editedAt || '', saki: g.saki.editedAt, amount: Number(i.amount) })));
+    return csvSend('portalFurikomiMake', { bills: on.map(({ amount, ...i }) => i), total: on.reduce((n, i) => n + i.amount, 0) }, 'CSVを作りました。');
+  }
+  if (d.csvFile) {
+    const f = fk.data.files.find(f => f.id === d.csvFile);
+    if (window.liff?.isInClient?.()) return outside('https://drive.google.com/file/d/' + encodeURIComponent(f.fileId) + '/view'); // LINEの中ではファイルを受け取れない
+    b.disabled = true;
+    try {
+      const r = await send('portalFurikomiFile', { id: f.id }), a = document.createElement('a');
+      const bytes = Uint8Array.from(atob(r.data), c => c.charCodeAt(0));
+      if (DEMO) { fk.note = '試作ではファイルの中身を表示します。\n' + new TextDecoder('shift_jis').decode(bytes); csvDraw(); scrollTo(0, 0) }
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' })); a.download = r.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch (x) { fk.note = x.message; csvDraw() }
+    b.disabled = false;
+  }
+});
+// ---------- 書類の種類の確認（AIの案を人が確かめる。電気明細と試算表は診断用にたまる） ----------
+const ym = { list: null, form: null }; // list＝代表の確認待ち。form＝確かめている1件
+const YOMI_MAIN = [['company', '電力会社'], ['month', '料金月（例 2026-12）'], ['kwh', '使用量（kWh）'], ['total', '請求額（円）']];
+const yomiOf = id => (ym.list || []).find(i => i.id === id) || data.hoihoi.items.find(i => i.id === id);
+function yomiArea(i) {
+  const y = i.yomi || {}, f = ym.form?.id === i.id ? ym.form : null, id = esc(i.id), kinds = data.hoihoi.kinds || [], store = k => kinds.find(x => x.label === k)?.store;
+  const of = k => kinds.find(x => x.label === k) || {}, photo = n => /\.(jpe?g|png|webp)$/i.test(n), mine = data.hoihoi.items, prev = mine[mine.indexOf(i) + 1];
+  if (y.state === '続き') return `<small>前の写真の続き（1つの書類として読みます）</small><button class="text" data-yomi-join="${id}" data-off="1">別の書類にする</button>`;
+  if (!f && y.state === '確認済み') return `<small>${esc(y.kind)}${store(y.kind) ? y.secret ? '。中身だけを診断用に保存しました' : '。診断用にも保存しました' : ''}</small><button class="text" data-yomi-edit="${id}">種類を直す</button>`;
+  if (i.window === 'self' && !f && !(y.state === '案' && store(y.kind))) return ''; // 自分用の写真には、電気の書類らしいときだけ聞く
+  // すぐ前に入れた写真があれば、2枚で1つの書類にできる
+  const join = !f && i.window !== 'self' && mine.includes(i) && prev?.window === i.window && photo(i.name) && photo(prev.name) && Date.parse(i.at) - Date.parse(prev.at) < 18e5;
+  const kind = f ? f.kind : '', rows = f ? f.rows : [], items = f?.doc.items || [], tag = f ? 'form' : 'div';
+  return `<${tag} class="bill" data-yomi-form="${id}" novalidate><small>${!f && y.state === '案' ? `<b>${esc(y.kind)}</b>のようです。合っていれば押してください` : esc(y.note) || '書類の種類'}</small>${!f && y.ng ? `<button type="button" class="text" data-yomi-ok="${id}">AIに読ませる</button>` : ''}
+    <div class="pick" role="group" aria-label="書類の種類">${kinds.map(k => `<button type="button" data-yomi-kind="${esc(k.label)}" data-id="${id}" aria-pressed="${k.label === (f ? kind : y.kind)}">${esc(k.label)}</button>`).join('')}</div>${join ? `<button type="button" class="text" data-yomi-join="${id}">前の写真の続きにする</button>` : ''}
+    ${f && store(kind) ? `${/約款/.test(kind) ? '<p class="note" style="margin:8px 0 0">紙で受け取ったものか、会社の許可があるものだけを入れてください。電力会社のサイトから取ったPDFは入れません。</p>' : ''}${of(kind).month ? '' : `<label for="y-company">会社</label><input id="y-company" data-yd="company" autocomplete="off" value="${esc(f.doc.company)}"><label for="y-date">書類の日付（例 2026-12-27）</label><input id="y-date" data-yd="date" inputmode="numeric" autocomplete="off" value="${esc(f.doc.date)}">`}${rows.length > 1 ? `<ul class="rows" style="margin-top:12px">${rows.map(r => `<li style="padding:8px 0">${esc([r.month, r.company, r.kwh && Number(r.kwh).toLocaleString('ja-JP') + 'kWh', r.total && money(r.total)].filter(Boolean).join('　'))}</li>`).join('')}</ul>`
+      : !of(kind).month && !rows.length ? '' : YOMI_MAIN.map(([k, l]) => `<label for="y-${k}">${l}</label><input id="y-${k}" data-y="${k}" autocomplete="off" value="${esc(rows[0]?.[k])}">`).join('')}
+      ${items.length ? `<details class="yitems" ${of(kind).month && !f.more ? '' : 'open'}><summary>単価・条件など ${items.length}件</summary>${items.map((x, n) => `${x.target && (x.target !== items[n - 1]?.target || x.no !== items[n - 1]?.no) ? `<h3>${esc(x.target)}</h3>` : ''}<label for="yi-${n}">${esc([x.item, x.cond].filter(Boolean).join(' '))}<small>${esc([x.unit, x.tax].filter(Boolean).join('、'))}</small></label><input id="yi-${n}" data-yi="${n}" autocomplete="off" value="${esc(x.value)}">`).join('')}</details>` : ''}
+      <label class="ysecret"><input type="checkbox" data-ys ${f.secret ? 'checked' : ''}><span>IDやパスワードが載っている<small>実物は診断用に入れません</small></span></label>
+      <button class="main">${rows.length > 1 ? 'この内容で保存する' : '保存する'}</button><p class="note" style="margin:6px 0 0">わからない欄は空のままで保存できます。${items.length ? '違う項目は、空にすると残りません。' : ''}</p>` : ''}
+    ${f?.err ? `<p class="err" role="alert" style="margin:8px 0 0">${esc(f.err)}</p>` : ''}${f ? '<button type="button" class="text" data-yomi-close>閉じる</button>' : ''}</${tag}>`;
+}
+async function yomiView() {
+  ym.form = null;
+  view.innerHTML = `<button class="back" data-goreq>依頼へ戻る</button><h1 style="margin-top:4px">書類の種類の確認</h1><div id="yomi"><p class="note" role="status">読み込んでいます</p></div>`;
+  try { await send('portalYomitoriList', { list: true }); yomiDraw() } catch (x) { const el = $('yomi'); if (el) el.innerHTML = `<p class="err" role="alert">${esc(x.message)}</p>` }
+}
+function yomiDraw(note) {
+  const box = $('yomi'); if (!box) { if (note !== undefined) hoi.note = note; return hoiDraw($('hoi')?.dataset.case) }
+  const back = refocus();
+  box.innerHTML = `<div role="status">${note ? `<p class="box" style="margin:0 0 10px">${esc(note)}</p>` : ''}</div>${ym.list?.length ? `<ul class="hoi">${ym.list.map(i => `<li><div><span><strong>${esc(i.name)}</strong><small>${esc(i.by)}</small></span><button class="text" data-yomi-file="${esc(i.id)}">書類を見る</button></div>${yomiArea(i)}</li>`).join('')}</ul>` : '<p class="empty">確かめる書類はありません。</p>'}`;
+  back();
+}
+async function yomiSend(i, kind, rows, doc, secret) {
+  try { await send('portalYomitoriSet', { id: i.id, kind, rows, doc, secret, base: ym.form?.base ?? i.yomi?.editedAt ?? '', list: !!$('yomi') }); ym.form = null; yomiDraw(`${kind}として保存しました。`) }
+  catch (x) { if (ym.form) { ym.form.err = x.message; ym.form.base = yomiOf(i.id)?.yomi?.editedAt || ''; yomiDraw() } else yomiDraw(x.message) }
+}
+view.addEventListener('input', e => { const d = e.target.dataset, k = d.y; if (!ym.form) return; if (k) (ym.form.rows[0] ||= {})[k] = e.target.value; if (d.yd) ym.form.doc[d.yd] = e.target.value; if (d.yi) ym.form.doc.items[d.yi].value = e.target.value; if (d.ys !== undefined) ym.form.secret = e.target.checked });
+view.addEventListener('submit', e => {
+  const id = e.target.dataset.yomiForm; if (!id) return;
+  e.preventDefault();
+  if (!ym.form) return;
+  e.target.querySelector('.main').disabled = true;
+  yomiSend(yomiOf(id), ym.form.kind, ym.form.rows.filter(r => Object.values(r).some(v => String(v || '').trim())), ym.form.doc, ym.form.secret);
+});
+view.addEventListener('click', async e => {
+  const b = e.target.closest('#hoi button,#yomi button'); if (!b) return;
+  const d = b.dataset, open1 = async (i, kind) => {
+    const y = i.yomi || {}, f = { id: i.id, kind, base: y.editedAt || '', rows: (y.rows || []).map(r => ({ ...r })), doc: { company: '', area: '', date: '', items: [] }, secret: y.secret || (!y.kind && !!data.hoihoi.kinds.find(k => k.label === kind)?.secret) };
+    if (y.more) { b.disabled = true; try { f.doc = (await send('portalYomitoriOne', { id: i.id })).doc } catch (x) { return yomiDraw(x.message) } }
+    ym.form = f; yomiDraw();
+  };
+  if (d.yomiOpen !== undefined) return go('yomi');
+  if (d.yomiEdit) { const i = yomiOf(d.yomiEdit); return open1(i, i.yomi.kind) }
+  if (d.yomiJoin || d.yomiOk) {
+    b.disabled = true;
+    try { await send(d.yomiJoin ? 'portalYomitoriJoin' : 'portalYomitoriOk', { id: d.yomiJoin || d.yomiOk, off: !!d.off, list: !!$('yomi') }); ym.form = null; return yomiDraw(d.yomiOk ? 'このあとAIが読みます。' : d.off ? '別の書類に戻しました。' : '前の写真と1つの書類にしました。') } catch (x) { return yomiDraw(x.message) }
+  }
+  if (d.yomiClose !== undefined) { ym.form = null; return yomiDraw() }
+  if (d.yomiKind) {
+    const i = yomiOf(d.id);
+    if (data.hoihoi.kinds.find(k => k.label === d.yomiKind)?.store) { if (ym.form?.id === i.id) { ym.form.kind = d.yomiKind; yomiDraw() } else open1(i, d.yomiKind); return }
+    b.disabled = true; return yomiSend(i, d.yomiKind, []);
+  }
+  if (d.yomiFile) {
+    const i = yomiOf(d.yomiFile), li = b.closest('li');
+    if (li.querySelector('.shot')) return li.querySelector('.shot').remove();
+    if (!/\.(jpe?g|png|gif|webp)$/i.test(i.name)) { if (DEMO) { b.textContent = 'サンプルでは開けません'; b.disabled = true; return } return outside('https://drive.google.com/file/d/' + encodeURIComponent(i.fileId) + '/view') }
+    b.disabled = true;
+    try {
+      const f = await send('portalYomitoriFile', { id: i.id }), img = new Image();
+      img.className = 'shot'; img.alt = i.name; img.src = `data:${/^image\//.test(f.mime) ? f.mime : 'image/jpeg'};base64,${f.data}`; li.append(img);
+    } catch (x) { return yomiDraw(x.message) }
     b.disabled = false;
   }
 });
@@ -781,6 +1006,8 @@ async function send(action, params) {
   if (r.auth) { signedOut(); throw new Error('ログインの期限が切れました。画面を開き直してください') }
   if (r.hoihoi) { sends++; Object.assign(data.hoihoi, { items: r.hoihoi }, r.hoihoiMore) }
   if (r.pays) hoi.pays = r.pays;
+  if (r.furikomi) fk.data = r.furikomi;
+  if (r.yomi) ym.list = r.yomi;
   if (r.requests) { sends++; data.requests = r.requests; loadedAt = Date.now(); badge() }
   if (!r.ok) throw new Error(r.error || '送信できませんでした');
   return r;
@@ -1254,10 +1481,20 @@ document.addEventListener('visibilitychange', async () => {
 
 // ---------- サンプル（実在しない会社と電話番号） ----------
 // 試作だけ：代表の画面に切り替えて試せる
-let demoBoss = false, demoHoi = [];
+const DEMO_KINDS = [['電気明細', 1, 1], ['新電力の試算表', 1, 1], ['申込内容確認書', 1, 0, 1], ['契約書', 1], ['約款・料金表', 1], ['キュービクル点検表', 1], ['見積書'], ['その他']].map(([label, store, month, secret]) => ({ label, store: !!store, month: !!month, secret: !!secret }));
+const demoDoc = (company, list) => ({ company, area: '', date: today(), items: list.map(([no, target, item, cond, value, unit, tax = '税込']) => ({ no, target, item, cond, value, unit, tax, page: '1' })) });
+const DEMO_DOCS = { 申込内容確認書: demoDoc('見本新電力', [['1', '見本プラン 50A', '基本料金', '', '1500', '円/契約'], ['1', '見本プラン 50A', '電力量料金', '第1段階 120kWhまで', '20.5', '円/kWh'], ['1', '見本プラン 50A', '電力量料金', '第2段階 300kWhまで', '27.1', '円/kWh'], ['1', '見本プラン 50A', '契約期間', '自動更新', '36', 'か月', ''], ['1', '見本プラン 50A', '契約解除料', '', '9800', '円', '不課税'], ['2', '見本動力プラン', '基本料金', '', '12000', '円/契約'], ['2', '見本動力プラン', '電力量料金', '夏季 7月〜9月', '17.9', '円/kWh']]),
+  キュービクル点検表: demoDoc('見本メンテ協会', [['1', '受電設備', '総設備容量', '', '230', 'kVA', ''], ['1', '受電設備', '最大需要電力の指示値', '', '0.35', '', ''], ['1', '受電設備', '乗率', '', '240', '倍', ''], ['2', '変圧器 動力', '容量', '3相 1台', '200', 'kVA', ''], ['3', 'LBS', '製造年', '判定 ×', '1996', '年', '']]) };
+const demoYomi = () => demoHoi.filter(i => i.window !== 'pay' && !['確認済み', '続き'].includes(i.yomi?.state) && (i.window === 'know' || DEMO_KINDS.find(k => k.label === i.yomi?.kind)?.store));
+const demoRead = name => ({ state: '案', editedAt: name, ...(/明細|検針|電気/.test(name) ? { kind: '電気明細', rows: [{ company: '見本電力', month: today().slice(0, 7), kwh: '1240', total: '42830' }] } : /試算/.test(name) ? { kind: '新電力の試算表', rows: [1, 2, 3].map(n => ({ company: '見本新電力', month: `2026-0${n}`, kwh: String(1200 + n * 10), total: String(39000 + n * 300) })) } : /申込/.test(name) ? { kind: '申込内容確認書', rows: [], doc: DEMO_DOCS.申込内容確認書, n: 7, more: true, secret: true } : /点検/.test(name) ? { kind: 'キュービクル点検表', rows: [], doc: DEMO_DOCS.キュービクル点検表, n: 5, more: true } : /見積/.test(name) ? { kind: '見積書', rows: [] } : { kind: 'その他', rows: [] }) });
+let demoBoss = false, demoHoi = [], demoSaki = [], demoCsv = [];
+const demoBanks = code => (code ? [['001', '本店', 'ホンテン'], ['002', '見本町', 'ミホンチヨウ'], ['101', '駅前', 'エキマエ']] : [['0001', '見本', 'ミホン'], ['0002', '見本信用金庫', 'ミホンシンヨウキンコ'], ['0003', 'サンプル', 'サンプル']]).map(([code, name, kana]) => ({ code, name, kana, hira: '' }));
 function demoStart() {
+  const saki = (id, payee, number, k, ok) => ({ id, payee, names: [], bankCode: '0001', bankName: '見本', branchCode: '001', branchName: '本店', type: '1', number, kana: k, fee: '', ok, bad: '', editedAt: id });
+  demoSaki = [saki('s1', '見本電設', '0012345', 'ｶ)ﾐﾎﾝﾃﾞﾝｾﾂ', true), saki('s2', '見本電材', '0067890', 'ﾐﾎﾝﾃﾞﾝｻﾞｲ(ｶ', true), saki('s3', '見本印刷', '0011111', 'ﾐﾎﾝｲﾝｻﾂ', false)]; demoCsv = [];
   const bill = (id, byId, payee, amount, due, paidAt = '') => ({ id, at: new Date().toISOString(), byId, window: 'pay', name: `${today()}_${payee}_請求書.pdf`, kind: '請求書', payee, amount, due, paidAt, editedAt: id });
-  demoHoi = [{ id: 'h1', at: new Date().toISOString(), byId: '4', window: 'self', name: today() + '_分電盤.jpg', ankenId: '', ankenName: '' },
+  const know = (id, byId, file) => ({ id, at: new Date().toISOString(), byId, window: 'know', name: today() + '_' + file, yomi: demoRead(file) });
+  demoHoi = [know('k1', '2', '電気明細_11月.pdf'), know('k2', '2', '試算表.pdf'), know('k3', '2', '申込確認書.pdf'), know('k4', '2', 'キュービクル点検表.pdf'), { id: 'h1', at: new Date().toISOString(), byId: '4', window: 'self', name: today() + '_分電盤.jpg', ankenId: '', ankenName: '' },
     { id: 'p0', at: new Date().toISOString(), byId: '2', window: 'pay', name: today() + '_スキャン0012.pdf', kind: '' },
     bill('p1', '1', '見本電設', '330000', monthEnd(0)), bill('p2', '2', '見本電材', '128700', monthEnd(0)), bill('p3', '2', '見本電材', '128700', monthEnd(0)), bill('p4', '1', '見本広告', '55000', monthEnd(0), new Date().toISOString()),
     bill('p5', '1', 'サンプル電気', '242000', monthEnd(1)), bill('p6', '1', '見本印刷', '19800', monthEnd(-1))];
@@ -1288,7 +1525,7 @@ function demoData() {
   ];
   return {
     member: demoBoss ? { id: '1', name: '代表', team: '管理者', tantoName: '', scope: 'all' } : { id: '4', name: '見本', team: '営業', tantoName: '見本 一郎', scope: 'all' }, menu: [], cyzenAt: new Date().toISOString(),
-    hoihoi: { windows: [['self', '自分用', '写真・メモ', 'photo'], ['know', '明細・資料', '届いた見積も', 'bolt'], ['pay', '請求・領収', '払う・残す', 'yen', '支払']].map(([key, label, note, icon, flow]) => ({ key, label, note, icon, flow })), items: demoHoi.filter(i => i.byId === (demoBoss ? '1' : '4')), payees: demoBoss ? ['見本電材', '見本電設', 'サンプル電気', '見本広告'] : [], pay: demoBoss ? { wait: demoHoi.filter(i => i.window === 'pay' && !i.kind).length } : null },
+    hoihoi: { windows: [['self', '自分用', '写真・メモ', 'photo'], ['know', '明細・資料', '届いた見積も', 'bolt'], ['pay', '請求・領収', '払う・残す', 'yen', '支払']].map(([key, label, note, icon, flow]) => ({ key, label, note, icon, flow, read: key !== 'pay' })), kinds: DEMO_KINDS, yomiWait: demoBoss ? demoYomi().length : 0, items: demoHoi.filter(i => i.byId === (demoBoss ? '1' : '4')), payees: demoBoss ? ['見本電材', '見本電設', 'サンプル電気', '見本広告'] : [], pay: demoBoss ? { csv: true, wait: demoHoi.filter(i => i.window === 'pay' && !i.kind).length } : null },
     people: [['1', '代表', '管理者'], ['2', '業務A', '業務'], ['3', '業務B', '業務'], ['4', '見本', '営業'], ['5', '営業B', '営業'], ['7', '工事A', '工事']].map(([id, name, team]) => ({ id, name, team })),
     kinds: [['受注報告', '業務', '', demoFields('受注報告')], ['訪問依頼', '', '', demoFields('訪問依頼')], ['訪問結果', '業務', '', demoFields('訪問結果')], ['見積書の作成', '業務', '商材、数量、上乗せ額、提出の希望日など'], ['現場調査の手配', '業務', '希望日時、立ち会う人、見てほしい所など'], ['発注の依頼', '業務', '', demoFields('発注の依頼')], ['工事日程の調整', '業務', '候補日、作業できる時間帯など'], ['お客様への確認', '営業', '確認してほしいこと'], ['書類の回収', '営業', '必要な書類'], ['その他', '', '依頼の内容']].filter(k => DEMO_VISITS || !/^訪問/.test(k[0])).map(([label, to, hint, fields]) => ({ label, to, hint, fields: fields || null, window: DEMO_WINDOWS.find(w => w.kinds.includes(label)) || null })),
     requests: demoRequests(),
@@ -1395,7 +1632,7 @@ async function demoSend(action, p) {
   if (action === 'portalRequestFile') return demoFiles[p.fileId];
   if (action.startsWith('portalHoihoi')) {
     const i = demoHoi.find(i => i.id === p.id), a = data.anken.find(a => a.id === p.ankenId), keep = { editedAt: now };
-    if (action === 'portalHoihoiPut') demoHoi.unshift({ id: 'h' + Date.now() + Math.random(), at: now, byId: data.member.id, window: p.window, name: [today(), a?.name, p.name].filter(Boolean).join('_'), original: p.name, kind: '', ankenId: p.ankenId, ankenName: a?.name || '', copied: !!a, mime: p.mime, data: p.data });
+    if (action === 'portalHoihoiPut') demoHoi.unshift({ id: 'h' + Date.now() + Math.random(), at: now, byId: data.member.id, window: p.window, name: [today(), a?.name, p.name].filter(Boolean).join('_'), original: p.name, kind: '', ankenId: p.ankenId, ankenName: a?.name || '', copied: !!a, mime: p.mime, data: p.data, yomi: p.window === 'pay' ? undefined : demoRead(p.name) });
     if (action === 'portalHoihoiCase') Object.assign(i, { ankenId: a.id, ankenName: a.name, copied: true, name: i.name.replace(i.ankenName ? `_${i.ankenName}_` : '_', `_${a.name}_`) });
     if (action === 'portalHoihoiUndo') demoHoi.splice(demoHoi.indexOf(i), 1);
     if (action === 'portalHoihoiFile') return { ok: true, mime: i.mime, data: i.data };
@@ -1410,7 +1647,42 @@ async function demoSend(action, p) {
       if (!data.hoihoi.payees.includes(i.payee)) data.hoihoi.payees.unshift(i.payee);
     }
     data.hoihoi.items = demoHoi.filter(i => i.byId === data.member.id);
-    if (demoBoss) { data.hoihoi.pay = { wait: demoHoi.filter(i => i.window === 'pay' && !i.kind).length }; if (p.list) hoi.pays = demoHoi.filter(i => i.window === 'pay' && i.kind !== '領収書').map(i => ({ ...i, by: who(i.byId) })) }
+    if (demoBoss) { data.hoihoi.pay = { csv: true, wait: demoHoi.filter(i => i.window === 'pay' && !i.kind).length }; if (p.list) hoi.pays = demoHoi.filter(i => i.window === 'pay' && i.kind !== '領収書').map(i => ({ ...i, by: who(i.byId), held: demoCsv.some(f => f.state === '作成済み' && f.bills.includes(i.id)) })) }
+    return { ok: true };
+  }
+  if (action.startsWith('portalYomitori')) {
+    const i = demoHoi.find(i => i.id === p.id);
+    if (action === 'portalYomitoriFile') return { ok: true, mime: i.mime, data: i.data };
+    if (action === 'portalYomitoriSet') { const items = (p.doc?.items || []).filter(x => x.value.trim()); i.yomi = { state: '確認済み', kind: p.kind, rows: p.rows, doc: { ...p.doc, items }, n: items.length, more: !!p.doc, secret: !!p.secret, editedAt: now } }
+    if (action === 'portalYomitoriOne') return { ok: true, doc: structuredClone(i.yomi.doc) };
+    if (action === 'portalYomitoriJoin') i.yomi = p.off ? demoRead(i.name) : { state: '続き', kind: '', rows: [], editedAt: now };
+    if (action === 'portalYomitoriOk') i.yomi = demoRead(i.name);
+    data.hoihoi.items = demoHoi.filter(i => i.byId === data.member.id); data.hoihoi.yomiWait = demoBoss ? demoYomi().length : 0;
+    if (p.list) ym.list = demoYomi().map(i => ({ ...i, by: who(i.byId) }));
+    return { ok: true };
+  }
+  if (action.startsWith('portalFurikomi')) {
+    const find = n => demoSaki.find(s => [s.payee, ...s.names].some(x => plain(x) === plain(n))), f = demoCsv.find(f => f.id === p.id), old = demoSaki.find(s => s.id === p.id);
+    if (action === 'portalFurikomiFile') return { ok: true, name: f.name, data: f.data };
+    if (action === 'portalFurikomiName') old.names.push(p.payee);
+    if (action === 'portalFurikomiSaki') {
+      const v = { bankCode: p.bankCode, bankName: p.bankName, branchCode: p.branchCode, branchName: p.branchName, type: p.type, number: p.number.normalize('NFKC').padStart(7, '0'), kana: kana(p.kana), fee: p.fee, ok: p.checked, bad: '', editedAt: now };
+      if (!v.bankCode) throw new Error('銀行を候補から選ぶか、4桁の番号で入れてください');
+      if (!v.branchCode) throw new Error('支店を候補から選ぶか、3桁の番号で入れてください');
+      if (!/^\d{7}$/.test(v.number) || !p.number) throw new Error('口座番号を7桁までの数字で入れてください');
+      if (!/^[ｱ-ﾝﾞﾟ0-9A-Z()\/\-. ]{1,48}$/.test(v.kana)) throw new Error('口座名義をカナで入れてください（半角にして48文字まで）');
+      if (old) Object.assign(old, v); else demoSaki.push({ id: 's' + now, payee: p.payee, names: [], ...v });
+    }
+    if (action === 'portalFurikomiMake') {
+      const rows = new Map();
+      for (const x of p.bills) { const i = demoHoi.find(i => i.id === x.id), s = find(i.payee); rows.set(s, (rows.get(s) || 0) + Number(i.amount)) }
+      const text = [...rows].map(([s, n]) => [s.bankCode, s.branchCode, s.type, s.number, s.kana, n, s.fee, '', ''].join(',') + '\r\n').join('');
+      const data = btoa([...text].map(c => { const n = c.charCodeAt(0); return String.fromCharCode(n >= 0xff61 ? n - 0xff61 + 0xa1 : n) }).join('')); // 半角カナと英数字だけのShift_JIS
+      demoCsv.unshift({ id: 'c' + now, at: now, state: '作成済み', count: rows.size, total: p.total, name: `振込_${today()}.csv`, data, bills: p.bills.map(b => b.id) });
+    }
+    if (action === 'portalFurikomiEnd') { f.state = p.done ? '振込済み' : '取り消し'; if (p.done) for (const i of demoHoi) if (f.bills.includes(i.id)) i.paidAt = now }
+    hoi.pays = demoHoi.filter(i => i.window === 'pay' && i.kind !== '領収書').map(i => ({ ...i, by: who(i.byId), held: demoCsv.some(f => f.state === '作成済み' && f.bills.includes(i.id)) }));
+    fk.data = { saki: demoSaki, files: demoCsv.filter(f => f.state !== '取り消し'), match: Object.fromEntries(hoi.pays.filter(i => i.payee).map(i => [i.payee, find(i.payee)?.id || ''])), held: Object.fromEntries(demoCsv.filter(f => f.state === '作成済み').flatMap(f => f.bills.map(b => [b, f.id]))) };
     return { ok: true };
   }
   if (action === 'portalRequestCreate') {
