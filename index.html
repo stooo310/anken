@@ -1706,7 +1706,7 @@ const FORM_SECTIONS = [
         options:['','ローン','現金','リース','レンタル','口座振替','分割','カード','その他'] },
       { id:'f-period',      label:'期間',             type:'text',     key:'period',      placeholder:'例：84ヶ月' },
       { id:'f-monthly',     label:'月額（税込）',      type:'number',   key:'monthly',     placeholder:'0' },
-      { id:'f-ripu-jiki',   label:'リプ時期',          type:'text',     key:'ripuJiki',    placeholder:'' },
+      { id:'f-ripu-jiki',   label:'更新時期',          type:'text',     key:'ripuJiki',    placeholder:'空欄なら完工日＋期間で自動入力（ローン・リース）' },
       { id:'f-ripu-umu',    label:'アップセル',        type:'select',   key:'ripuUmu',
         options:['','あり','初回以降'] },
       { id:'f-keiki-no',    label:'計器番号',          type:'text',     key:'keikiNo',     placeholder:'' },
@@ -2374,7 +2374,7 @@ function renderDetailView(id) {
     ['電力会社', a.denryoku||'-'], ['契約容量', a.yoyoCapacity||'-'],
     ['提案容量', a.teianKw||'-'], ['契約種別', a.keiyakuType||'-'],
     ['期間', a.period||'-'], ['月額（税込）', v(a.monthly,true)],
-    ['リプ時期', a.ripuJiki||'-'], ['アップセル', a.ripuUmu||'-'],
+    ['更新時期', koshinJikiDisp(a)], ['アップセル', a.ripuUmu||'-'],
     ['計器番号', a.keikiNo||'-'],
     ['地点番号：動力', a.chitenDoryoku||'-'],
     ['地点番号：電灯', a.chitenDento||'-'],
@@ -2641,6 +2641,7 @@ function buildDetailEditForm(a) {
       let body = '<div class="dp-edit-grid">';
       sec.fields.forEach(f => {
         let val = a[f.key]||'';
+        if(f.key==='ripuJiki') val = normKoshinJiki(val);
         // date型は YYYY-MM-DD 形式に正規化（スラッシュ区切りなどを変換）
         if(f.type==='date' && val) {
           const dm = String(val).match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
@@ -2754,6 +2755,7 @@ function saveDetailEdit() {
     return;
   }
 
+  const prevKoshin = calcKoshinJiki(a); // 変更前の自動計算値（手入力かどうかの判定用）
   const type = document.getElementById('de-type').value;
   a.type = type;
   a.status = document.getElementById('de-status').value;
@@ -2811,7 +2813,7 @@ function saveDetailEdit() {
             const v = el.value;
             if(f.type === 'date') {
               a[f.key] = v; // 日付は空クリアも保存
-            } else if(v !== '' || f.key === 'memo' || f.key === 'memo2' || f.key === 'dairiMonthlyFee') {
+            } else if(v !== '' || f.key === 'memo' || f.key === 'memo2' || f.key === 'dairiMonthlyFee' || f.key === 'ripuJiki') {
               a[f.key] = v;
             } else if(v === '' && !a[f.key]) {
               a[f.key] = v;
@@ -2838,6 +2840,7 @@ function saveDetailEdit() {
   if(parseFloat(a.ripuKotsu)) {
     a.dairiKotsu = a.ripuKotsu;
   }
+  applyKoshinJiki(a, prevKoshin);
   // saveAnkenSingle（1件のみ保存）に統一
   saveAnkenSingle(a);
   warnDupJuchuNo(a);
@@ -2907,7 +2910,8 @@ function buildForm(type, data) {
     const isOpen = sec.open;
     html += `<div class="acc-section"><div class="acc-header ${isOpen?'open':''}" onclick="toggleAcc(this)"><span>${sec.label}</span><span class="acc-arrow">▼</span></div><div class="acc-body ${isOpen?'open':''}"><div class="form-grid">`;
     sec.fields.forEach(f => {
-      const val = data ? (data[f.key]||'') : '';
+      let val = data ? (data[f.key]||'') : '';
+      if(f.key==='ripuJiki') val = normKoshinJiki(val);
       const fullCls = f.full ? 'style="grid-column:1/-1"' : '';
       if(f.type==='textarea') {
         html += `<div class="form-group" ${fullCls}><label>${f.label}</label><textarea id="${f.id}">${val}</textarea></div>`;
@@ -3241,6 +3245,16 @@ function parseShinpan(text) {
   if (r.price) r.price = r.price.replace(/,/g,'');
 
   r.period = extract(/お支払回数\s*\n\s*(\d+)/);
+  // 契約種別：商品名称に「リース」とあればリース、それ以外の信販はローン
+  r.keiyakuType = /商品名称（Web用）[^\n]*リース/.test(text) ? 'リース' : 'ローン';
+
+  // お支払期間（年月）（From ～ To）→ 開始月・最終支払月（YYYY-MM）
+  var payRange = text.match(/お支払期間（年月）（From\s*[～〜~]\s*To）\s*(\d{4})年\s*(\d{1,2})月\s*[～〜~]\s*(\d{4})年\s*(\d{1,2})月/);
+  var payFrom = text.match(/お支払期間（年月）（From）\s*(\d{4})年\s*(\d{1,2})月/);
+  r.payEnd = payRange ? payRange[3] + '-' + payRange[4].padStart(2,'0') : '';
+  r.payStart = payRange ? payRange[1] + '-' + payRange[2].padStart(2,'0')
+             : payFrom ? payFrom[1] + '-' + payFrom[2].padStart(2,'0') : '';
+
   r.monthly = extract(/第２回目以降（金額）（円）\s*\n\s*([\d,]+)/);
   if (r.monthly) r.monthly = r.monthly.replace(/,/g,'');
 
@@ -3321,6 +3335,8 @@ function parseGacchanko() {
   _gacchankoData = {};
   if (shinpan) Object.assign(_gacchankoData, shinpan);
   if (denki) Object.assign(_gacchankoData, denki);
+  // 更新時期：信販の最終支払月。取込時に入れた値は、あとで完工日が入っても変えない
+  if (shinpan) _gacchankoData.ripuJiki = calcShinpanKoshin(shinpan);
   // 新品をデフォルト
   _gacchankoData.shinchu = '新品';
 
@@ -3340,7 +3356,9 @@ function parseGacchanko() {
       ['受注日', _gacchankoData.juchuDate],
       ['月', _gacchankoData.tsuki],
       ['物件価格', _gacchankoData.price ? '¥'+Number(_gacchankoData.price).toLocaleString() : ''],
+      ['契約種別', _gacchankoData.keiyakuType],
       ['期間', _gacchankoData.period ? _gacchankoData.period + '回' : ''],
+      ['更新時期', _gacchankoData.ripuJiki ? fmtDate(_gacchankoData.ripuJiki) : ''],
       ['月額', _gacchankoData.monthly ? '¥'+Number(_gacchankoData.monthly).toLocaleString() : ''],
       ['個数', _gacchankoData.teianCount],
       ['契約容量', _gacchankoData.yoyoCapacity],
@@ -3395,8 +3413,10 @@ function applyGacchanko() {
       'f-juchu-date': d.juchuDate,
       'f-tsuki': d.tsuki,
       'f-price': d.price,
+      'f-keiyaku-type': d.keiyakuType,
       'f-period': d.period,
       'f-monthly': d.monthly,
+      'f-ripu-jiki': d.ripuJiki,
       'f-teian-count': d.teianCount,
       'f-koji-count': d.teianCount,
       'f-yoyo': d.yoyoCapacity,
@@ -3466,7 +3486,9 @@ function saveAnken() {
     driveKeys.forEach(function(k) {
       if(!data[k] && ankenList[i][k]) data[k] = ankenList[i][k];
     });
+    const prevKoshin = calcKoshinJiki(ankenList[i]);
     ankenList[i] = { ...ankenList[i], ...data };
+    applyKoshinJiki(ankenList[i], prevKoshin);
     // 既存案件で案件番号が未採番なら採番
     if(!ankenList[i].juchuNo) {
       const now = new Date();
@@ -3511,6 +3533,7 @@ function saveAnken() {
       newItem.apoNo = 'A' + String(maxA+1).padStart(4,'0');
     }
     autoCalcCosts(newItem);
+    applyKoshinJiki(newItem, '');
     ankenList.unshift(newItem);
   }
   closeAnkenModal(); renderAnkenTable();
@@ -5884,7 +5907,7 @@ function parseJsonPreview(jsonRows) {
     '電力会社':'denryoku','契約容量':'yoyoCapacity','提案容量':'teianKw',
     '契約種別':'keiyakuType','期間':'period',
     '月額（税込）':'monthly','月額(税込)':'monthly','月額':'monthly',
-    'リプ時期':'ripuJiki','計器番号':'keikiNo','地点番号：動力':'chitenDoryoku',
+    '更新時期':'ripuJiki','リプ時期':'ripuJiki','計器番号':'keikiNo','地点番号：動力':'chitenDoryoku',
     '地点番号：電灯':'chitenDento','アップクロス':'upCross',
     '設置先：店舗':'setchiShop','設置先住所':'kojiAddr','設置先連絡':'setchiContact',
     '提案内容':'teianContent','設置kw':'setchiKw','設置kW':'setchiKw','個数':'teianCount',
@@ -6015,7 +6038,7 @@ function parseCsvPreview(text) {
     '〒':'zip','申込住所':'addr1','申込住所②':'addr2','電話':'tel','業種':'gyoshu','生年月日':'birthday',
     '電力会社':'denryoku','契約容量':'yoyoCapacity','提案容量':'teianKw',
     '契約種別':'keiyakuType','期間':'period','月額（税込）':'monthly',
-    'リプ時期':'ripuJiki','計器番号':'keikiNo','地点番号：動力':'chitenDoryoku',
+    '更新時期':'ripuJiki','リプ時期':'ripuJiki','計器番号':'keikiNo','地点番号：動力':'chitenDoryoku',
     '地点番号：電灯':'chitenDento','アップクロス':'upCross',
     '設置先：店舗':'setchiShop','設置先住所':'kojiAddr','設置先連絡':'setchiContact',
     '提案内容':'teianContent','設置kw':'setchiKw','設置kW':'setchiKw','個数':'teianCount',
@@ -6182,6 +6205,8 @@ function executeCsvImport() {
     }
   });
 
+  newRows.forEach(row => applyKoshinJiki(row, ''));
+
   ankenList = [...newRows, ...ankenList];
   let addedCount = 0;
   newRows.forEach(r => { if(autoRegisterKokyaku(r)) addedCount++; });
@@ -6254,7 +6279,7 @@ function downloadSampleCsv() {
       ['契約種別',        'リース',       'dropdown', ['リース','現金','信販','レンタル']],
       ['期間',            '84',           'text'],
       ['月額（税込）',    '11000',        'text'],
-      ['リプ時期',        '',             'date'],
+      ['更新時期',        '',             'date'],
       ['計器番号',        '',             'text'],
       ['地点番号：動力',  '',             'text'],
       ['地点番号：電灯',  '',             'text'],
@@ -6387,7 +6412,7 @@ const EXPORT_COLS = [
   ['teianContent','提案内容'],['teianCount','個数'],
   ['denryoku','電力会社'],['yoyoCapacity','契約容量'],['teianKw','提案容量'],
   ['keiyakuType','契約種別'],['period','期間'],['monthly','月額（税込）'],
-  ['ripuJiki','リプ時期'],['ripuUmu','リプ：有無'],['keikiNo','計器番号'],
+  ['ripuJiki','更新時期'],['ripuUmu','リプ：有無'],['keikiNo','計器番号'],
   ['chitenDoryoku','地点番号：動力'],['chitenDento','地点番号：電灯'],['upCross','アップクロス'],
   ['dainiChiten','第２設置供給地点'],['dainiKeiki','第２設計器気番号'],
   ['setchiShop','設置先：店舗'],['kojiAddr','設置先住所'],['setchiContact','設置先連絡'],
@@ -6446,7 +6471,7 @@ function executeExport() {
   const header = EXPORT_COLS.map(([,label]) => '"'+label+'"').join(',');
   const rows = list.map(a => {
     return EXPORT_COLS.map(([key]) => {
-      const v = a[key] != null ? a[key] : '';
+      const v = key === 'ripuJiki' ? (normKoshinJiki(a[key]) || calcKoshinJiki(a)) : (a[key] != null ? a[key] : '');
       return '"' + String(v).replace(/"/g, '""') + '"';
     }).join(',');
   });
@@ -6516,6 +6541,67 @@ function copyCsvResult() {
     document.execCommand('copy');
     showToast('✅ コピーしました（Ctrl+C でも可）');
   }
+}
+
+// ===== 更新時期（旧：リプ時期） =====
+// キー名は既存データとの互換のため ripuJiki のまま
+// 期間の文字列を月数にする（120 / 120回 / 84ヶ月 / 10年 / 1年6ヶ月 / 全角に対応）
+function parsePeriodMonths(p) {
+  const s = String(p == null ? '' : p).normalize('NFKC').replace(/\s/g, '');
+  const y = s.match(/(\d+)年/);
+  const m = s.match(/(\d+)(?:[ヶケヵカか箇]?月|回)/);
+  let n = 0;
+  if(m) n = Number(m[1]) + (y && Number(m[1]) < 12 ? Number(y[1]) * 12 : 0);
+  else if(y) n = Number(y[1]) * 12;
+  else if(/^\d+$/.test(s)) n = Number(s);
+  return n > 0 && n <= 600 ? n : 0;
+}
+// ローン・リースのみ：完工日（工事完了日を優先）＋期間の月数。計算できなければ空文字
+function calcKoshinJiki(a) {
+  if(!a || a.type === 'Stooory' || !['ローン','リース'].includes(a.keiyakuType||'')) return '';
+  return addPeriodToDate(a.kojiKanryo || a.kojiEnd, a.period);
+}
+// 日付＋期間（月数）→ YYYY-MM-DD。計算できなければ空文字
+function addPeriodToDate(date, period) {
+  const months = parsePeriodMonths(period);
+  const d = normKoshinJiki(date).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!months || !d) return '';
+  const total = Number(d[1]) * 12 + Number(d[2]) - 1 + months;
+  const y = Math.floor(total / 12), mo = total % 12 + 1;
+  const last = new Date(y, mo, 0).getDate(); // 1/31 の1か月後などは月末に合わせる
+  return `${y}-${String(mo).padStart(2,'0')}-${String(Math.min(Number(d[3]), last)).padStart(2,'0')}`;
+}
+// 日付なら YYYY-MM-DD にそろえる（自由入力の文字はそのまま）
+function normKoshinJiki(v) {
+  const s = String(v == null ? '' : v).trim();
+  if(/^\d{4}-\d{2}-\d{2}T.*Z$/.test(s)) { // シートが日付型に変換した場合：JSTの日付に戻す
+    const t = new Date(s).getTime();
+    if(!isNaN(t)) return new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+  const m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:$|[T\s])/);
+  return m ? `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}` : s;
+}
+// 保存時：空欄、または前回の自動計算値のままなら入れ直す。手入力の値は変えない
+function applyKoshinJiki(a, prevAuto) {
+  const cur = normKoshinJiki(a.ripuJiki);
+  if(cur && cur !== prevAuto) return;
+  const auto = calcKoshinJiki(a);
+  if(auto || cur) a.ripuJiki = auto;
+}
+// 信販の取込時：最終支払月の月末 → 無ければ開始月＋回数 → それも無ければ申込日＋回数
+function calcShinpanKoshin(sp) {
+  let ym = sp.payEnd;
+  if(!ym && sp.payStart) {
+    const months = parsePeriodMonths(sp.period);
+    if(months) ym = addPeriodToDate(sp.payStart + '-01', months - 1).slice(0, 7) || sp.payStart;
+  }
+  if(!ym) return addPeriodToDate(sp.juchuDate, sp.period);
+  const last = new Date(Number(ym.slice(0,4)), Number(ym.slice(5,7)), 0).getDate();
+  return ym + '-' + String(last).padStart(2,'0');
+}
+function koshinJikiDisp(a) {
+  const saved = normKoshinJiki(a.ripuJiki);
+  return fmtDate(saved || calcKoshinJiki(a));
 }
 
 // ===== 暫定費用計算関数 =====
