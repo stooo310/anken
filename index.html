@@ -1340,13 +1340,15 @@ async function initApp() {
 
   try {
     // データ読み込み
-    var ankenRes = await apiCall('getAnken');
-    if (ankenRes.ok) ankenList = ankenRes.data || [];
-
-    var kokyakuRes = await apiCall('getKokyaku');
-    if (kokyakuRes.ok) kokyakuList = kokyakuRes.data || [];
-
-    var settingsRes = await apiCall('getSettings');
+    // 5つを同時に頼み、全部そろうのを待つ。混み合って断られたときは、間をあけて4回までやり直す
+    var loads = await Promise.all([
+      apiCall('getAnken', {}, { retry: 4 }).then(function(r) { if (r.ok) ankenList = r.data || []; }),
+      apiCall('getKokyaku', {}, { retry: 4 }).then(function(r) { if (r.ok) kokyakuList = r.data || []; }),
+      apiCall('getSettings', {}, { retry: 4 }),
+      loadShijiDraftList(),   // 指示書の下書き
+      loadPowerCommission()   // 新電力：担当者別月次手数料（POWER MGR連携）
+    ]);
+    var settingsRes = loads[2];
     if (settingsRes.ok && settingsRes.data) {
       // サーバーの設定をマージ
       Object.keys(settingsRes.data).forEach(function(k) { settingsData[k] = settingsRes.data[k]; });
@@ -1369,12 +1371,6 @@ async function initApp() {
       var exists = settingsData.members.find(function(m) { return m.name === def.name; });
       if (!exists) settingsData.members.push(def);
     });
-
-    // 指示書下書きリスト取得
-    await loadShijiDraftList();
-
-    // 新電力：担当者別月次手数料取得（POWER MGR連携）
-    await loadPowerCommission();
 
     // 権限に応じたUI制御
     applyPermissions();
@@ -7490,7 +7486,7 @@ var powerCommissionData = {}; // { "担当者名": { "2025-01": { total: 12345, 
 
 async function loadPowerCommission() {
   try {
-    var res = await apiCall('getPowerCommissionByTanto');
+    var res = await apiCall('getPowerCommissionByTanto', {}, { retry: 4 });
     if (res.ok && res.data) {
       powerCommissionData = res.data;
     }
@@ -7658,7 +7654,7 @@ async function deleteShijiDraft() {
 // 下書きリスト取得（initApp時に呼び出し）
 async function loadShijiDraftList() {
   try {
-    var res = await apiCall('getShijiDraftList');
+    var res = await apiCall('getShijiDraftList', {}, { retry: 4 });
     if (res.ok && res.data) {
       shijiDraftIds = res.data.map(function(id) { return String(id); });
     }
