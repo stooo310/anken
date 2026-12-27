@@ -519,7 +519,7 @@ function hoiDraw(caseId = '') {
   const pays = windows.filter(w => w.flow === '支払').map(w => w.key), todo = i => pays.includes(i.window) && !i.kind, left = items.filter(todo);
   const list = caseId ? items.filter(i => i.ankenId === caseId) : [...left, ...items.filter(i => !todo(i))], shown = hoi.all ? list : list.slice(0, 3), back = refocus();
   box.dataset.case = caseId;
-  box.innerHTML = `${caseId ? '' : `<div class="slots">${windows.map(w => `<label><svg viewBox="0 0 64 58" aria-hidden="true"><path class="p" d="M17 3h30v42H17z"/><g class="i">${HOI_ICONS[w.icon] || HOI_ICONS.memo}</g><path class="b" d="M4 38h56v20H4z"/></svg><b>${esc(w.label)}</b><small>${esc(w.note)}</small><input type="file" multiple accept="${HOI_TYPES}" data-win="${esc(w.key)}"></label>`).join('')}</div>${data.hoihoi.pay ? `<p style="text-align:center;margin:8px 0 0"><button class="text" data-pay-open>支払予定を見る${data.hoihoi.pay.wait ? `（入力待ち${data.hoihoi.pay.wait}件）` : ''}</button></p>` : ''}${data.hoihoi.yomiWait ? `<p style="text-align:center;margin:0"><button class="text" data-yomi-open>書類の種類を確かめる（${data.hoihoi.yomiWait}件）</button></p>` : ''}`}
+  box.innerHTML = `${caseId ? '' : `<div class="slots">${windows.map(w => `<label><svg viewBox="0 0 64 58" aria-hidden="true"><path class="p" d="M17 3h30v42H17z"/><g class="i">${HOI_ICONS[w.icon] || HOI_ICONS.memo}</g><path class="b" d="M4 38h56v20H4z"/></svg><b>${esc(w.label)}</b><small>${esc(w.note)}</small><input type="file" multiple accept="${HOI_TYPES}" data-win="${esc(w.key)}"></label>`).join('')}</div>${data.hoihoi.pay ? `<p style="text-align:center;margin:8px 0 0"><button class="text" data-pay-open>支払予定を見る${data.hoihoi.pay.wait ? `（入力待ち${data.hoihoi.pay.wait}件）` : ''}</button></p>` : ''}${data.hoihoi.yomiWait || data.hoihoi.yomiAuto ? `<p style="text-align:center;margin:0"><button class="text" data-yomi-open>書類の種類を確かめる（${data.hoihoi.yomiWait}件）</button></p>` : ''}`}
     <div role="status">${wait.length ? `<p class="box" style="margin:10px 0 0">${hoi.total}件中${hoi.total - hoi.queue.length}件が終わりました。残りも入れています。<br>途中で画面を閉じても、終わった分は残ります。そのときは残りだけを選び直してください。</p>` : hoi.note ? `<p class="box" style="margin:10px 0 0">${esc(hoi.note)}</p>` : ''}</div>
     ${bad.length > 1 ? `<button class="text" data-hoi-retry="all">入らなかった${bad.length}件をもう一度入れる</button>` : ''}${bad.map(x => `<div class="box" style="margin-top:10px"><p class="err" style="margin:0">${esc(x.err.startsWith(x.file.name) ? x.err : x.file.name + ' は入っていません。' + x.err)}</p><button class="text" data-hoi-retry="${hoi.queue.indexOf(x)}">もう一度入れる</button>　<button class="text" data-hoi-drop="${hoi.queue.indexOf(x)}">やめる</button></div>`).join('')}
     ${!caseId && left.length > 1 ? `<button class="text" data-bill-all>${left.length}件をまとめて領収書にする</button>` : ''}
@@ -777,19 +777,19 @@ view.addEventListener('click', async e => {
   }
 });
 // ---------- 書類の種類の確認（AIの案を人が確かめる。電気明細と試算表は診断用にたまる） ----------
-const ym = { list: null, form: null }; // list＝代表の確認待ち。form＝確かめている1件
+const ym = { list: null, form: null, auto: false }; // list＝代表の確認待ち。form＝確かめている1件。auto＝自動で保存した分を開いているか
 const YOMI_MAIN = [['company', '電力会社'], ['month', '料金月（例 2026-12）'], ['kwh', '使用量（kWh）'], ['total', '請求額（円）']];
-const yomiOf = id => (ym.list || []).find(i => i.id === id) || data.hoihoi.items.find(i => i.id === id);
+const yomiOf = id => [...(ym.list || []), ...(ym.info?.auto?.items || [])].find(i => i.id === id) || data.hoihoi.items.find(i => i.id === id);
 function yomiArea(i) {
   const y = i.yomi || {}, f = ym.form?.id === i.id ? ym.form : null, id = esc(i.id), kinds = data.hoihoi.kinds || [], store = k => kinds.find(x => x.label === k)?.store;
   const of = k => kinds.find(x => x.label === k) || {}, photo = n => /\.(jpe?g|png|webp)$/i.test(n), mine = data.hoihoi.items, prev = mine[mine.indexOf(i) + 1];
   if (y.state === '続き') return `<small>前の写真の続き（1つの書類として読みます）</small><button class="text" data-yomi-join="${id}" data-off="1">別の書類にする</button>`;
-  if (!f && y.state === '確認済み') return `<small>${esc(y.kind)}${y.company ? `（${esc(y.company)}）` : ''}${store(y.kind) ? y.secret ? '。中身だけを診断用に保存しました' : '。診断用にも保存しました' : ''}</small><button class="text" data-yomi-edit="${id}">${store(y.kind) ? '中身を見る・直す' : '種類を直す'}</button>`;
+  if (!f && y.state === '確認済み') return `<small>${esc(y.kind)}${y.company ? `（${esc(y.company)}）` : ''}${store(y.kind) ? y.secret ? '。中身だけを診断用に保存しました' : y.auto ? '。自動で保存しました' : '。診断用にも保存しました' : ''}</small><button class="text" data-yomi-edit="${id}">${store(y.kind) ? '中身を見る・直す' : '種類を直す'}</button>`;
   if (i.window === 'self' && !f && !(y.state === '案' && store(y.kind))) return ''; // 自分用の写真には、電気の書類らしいときだけ聞く
   // すぐ前に入れた写真があれば、2枚で1つの書類にできる
   const join = !f && i.window !== 'self' && mine.includes(i) && prev?.window === i.window && photo(i.name) && photo(prev.name) && Date.parse(i.at) - Date.parse(prev.at) < 18e5;
   const kind = f ? f.kind : '', rows = f ? f.rows : [], items = f?.doc.items || [], tag = f ? 'form' : 'div';
-  return `<${tag} class="bill" data-yomi-form="${id}" novalidate><small>${!f && y.state === '案' ? `<b>${esc(y.kind)}${y.company ? `（${esc(y.company)}）` : ''}</b>のようです。${y.twin ? '同じ月、使用量、金額の明細がもうあります。同じ書類なら、保存せずに取り消してください' : '合っていれば押してください'}` : esc(y.note) || '書類の種類'}</small>${!f && y.ng ? `<button type="button" class="text" data-yomi-ok="${id}">AIに読ませる</button>` : ''}
+  return `<${tag} class="bill" data-yomi-form="${id}" novalidate><small>${!f && y.state === '案' ? `<b>${esc(y.kind)}${y.company ? `（${esc(y.company)}）` : ''}</b>のようです。${y.twin ? '同じ月、使用量、金額の明細がもうあります。同じ書類なら、保存せずに取り消してください' : y.odd ? '単価と料金が合っていないかもしれません。中身を見てください' : '合っていれば押してください'}` : esc(y.note) || '書類の種類'}</small>${!f && y.ng ? `<button type="button" class="text" data-yomi-ok="${id}">AIに読ませる</button>` : ''}
     <div class="pick" role="group" aria-label="書類の種類">${kinds.map(k => `<button type="button" data-yomi-kind="${esc(k.label)}" data-id="${id}" aria-pressed="${k.label === (f ? kind : y.kind)}">${esc(k.label)}</button>`).join('')}</div>${join ? `<button type="button" class="text" data-yomi-join="${id}">前の写真の続きにする</button>` : ''}
     ${f && store(kind) ? `${/約款/.test(kind) ? '<p class="note" style="margin:8px 0 0">紙で受け取ったものか、会社の許可があるものだけを入れてください。電力会社のサイトから取ったPDFは入れません。</p>' : ''}${of(kind).month ? '' : `<label for="y-company">${/点検/.test(kind) ? '点検した会社' : /契約書/.test(kind) ? '契約の相手（電力会社など）' : '電力会社'}</label><input id="y-company" data-yd="company" autocomplete="off" value="${esc(f.doc.company)}"><label for="y-date">書類の日付（例 2026-12-27）</label><input id="y-date" data-yd="date" inputmode="numeric" autocomplete="off" value="${esc(f.doc.date)}">`}${rows.length > 1 ? `<ul class="rows" style="margin-top:12px">${rows.map(r => `<li style="padding:8px 0">${esc([r.month, r.company, r.kwh && Number(r.kwh).toLocaleString('ja-JP') + 'kWh', r.total && money(r.total)].filter(Boolean).join('　'))}</li>`).join('')}</ul>`
       : !of(kind).month && !rows.length ? '' : YOMI_MAIN.map(([k, l]) => `<label for="y-${k}">${l}</label><input id="y-${k}" data-y="${k}" autocomplete="off" value="${esc(rows[0]?.[k])}">`).join('')}
@@ -800,7 +800,7 @@ function yomiArea(i) {
     ${f?.err ? `<p class="err" role="alert" style="margin:8px 0 0">${esc(f.err)}</p>` : ''}${f ? `<button type="button" class="text" data-yomi-close>閉じる</button>${y.state === '案' || y.state === '確認済み' ? `<button type="button" class="text" data-yomi-again="${id}">AIでもう一度読む</button>` : ''}` : ''}</${tag}>`;
 }
 async function yomiView() {
-  ym.form = null; ym.ask = false;
+  ym.form = null; ym.ask = false; ym.auto = false;
   view.innerHTML = `<button class="back" data-goreq>依頼へ戻る</button><h1 style="margin-top:4px">書類の種類の確認</h1><div id="yomi"><p class="note" role="status">読み込んでいます</p></div>`;
   try { await send('portalYomitoriList', { list: true }); yomiDraw() } catch (x) { const el = $('yomi'); if (el) el.innerHTML = `<p class="err" role="alert">${esc(x.message)}</p>` }
 }
@@ -809,8 +809,16 @@ function yomiDraw(note) {
   const back = refocus(), info = ym.info || {}, fit = (ym.list || []).filter(i => i.yomi?.fit);
   box.innerHTML = `<div role="status">${note ? `<p class="box" style="margin:0 0 10px">${esc(note)}</p>` : ''}</div>${info.url ? `<p class="note">大量の書類は、<a href="${esc(info.url)}" target="_blank" rel="noopener">「まとめて入れる」フォルダ</a>に置くと、10分ごとに取り込みます。</p>` : ''}${info.ng ? `<p class="box" style="margin:0 0 10px">取り込めなかったファイルが${info.ng}件あります。「まとめて入れる」の中の「取り込めなかったもの」で、ファイル名の先頭にある理由を見てください。</p>` : ''}${info.cases ? `<p class="box" style="margin:0 0 10px">「まとめて入れる」に案件のフォルダが${info.cases}件入っています。中身は動かしていません。元の場所に戻してください。</p>` : ''}
     ${info.total ? `<p style="margin:0 0 8px"><b>確かめる書類 ${info.total}件</b>${info.total > ym.list.length ? `（先の${ym.list.length}件を表示）` : ''}</p>` : ''}
-    ${fit.length > 1 && !ym.form ? ym.ask ? `<div class="box" style="margin:0 0 12px"><p style="margin:0">内訳の合計が請求額と合った${fit.length}件を保存します。単価とお客様の名義は確かめていません。</p><button class="main" data-yomi-all="go">${fit.length}件を保存する</button><button class="text" data-yomi-all="no">やめる</button></div>` : `<button class="main" data-yomi-all="ask" style="margin:0 0 12px">検算が合った${fit.length}件をまとめて保存</button>` : ''}${ym.list?.length ? `<ul class="hoi">${ym.list.map(i => `<li><div><span><strong>${esc(i.name)}</strong><small>${esc(i.by)}</small></span><button class="text" data-yomi-file="${esc(i.id)}">書類を見る</button></div>${yomiArea(i)}${i.bulk && ym.form?.id !== i.id ? `<button class="text" data-yomi-drop="${esc(i.id)}">この書類を取り消す</button>` : ''}</li>`).join('')}</ul>` : '<p class="empty">確かめる書類はありません。</p>'}`;
+    ${fit.length > 1 && !ym.form ? ym.ask ? `<div class="box" style="margin:0 0 12px"><p style="margin:0">内訳の合計が請求額と合った${fit.length}件を保存します。単価とお客様の名義は確かめていません。</p><button class="main" data-yomi-all="go">${fit.length}件を保存する</button><button class="text" data-yomi-all="no">やめる</button></div>` : `<button class="main" data-yomi-all="ask" style="margin:0 0 12px">検算が合った${fit.length}件をまとめて保存</button>` : ''}${ym.list?.length ? `<ul class="hoi">${ym.list.map(i => `<li><div><span><strong>${esc(i.name)}</strong><small>${esc(i.by)}</small></span><button class="text" data-yomi-file="${esc(i.id)}">書類を見る</button></div>${yomiArea(i)}${i.bulk && ym.form?.id !== i.id ? `<button class="text" data-yomi-drop="${esc(i.id)}">この書類を取り消す</button>` : ''}</li>`).join('')}</ul>` : '<p class="empty">確かめる書類はありません。</p>'}${yomiAuto(info.auto)}`;
   back();
+}
+// 自動で保存した分。人に見てほしいものが先に並ぶ。auto がないのは、前の版のサーバー
+function yomiAuto(a) {
+  if (!a) return '';
+  const why = { 抜き取り: '抜き取りの確認です。単価とお客様の名義が合っているか見てください', 名義: 'お客様の名義が、案件の名前と違うようです' };
+  return `<h2 style="margin-top:28px">自動の保存</h2><p class="note" style="margin:0">${a.on ? '検算が合った電気明細を、自動で保存しています。' : '自動の保存は止まっています。'}<button class="text" data-yomi-switch="${a.on ? '' : '1'}">${a.on ? '自動の保存を止める' : '自動の保存を始める'}</button></p>
+    ${a.total ? `<button class="text" data-yomi-auto>${ym.auto ? '閉じる' : `自動で保存した書類を見る（${a.total}件${a.look ? `、見てほしいもの${a.look}件` : ''}）`}</button>` : ''}
+    ${ym.auto ? `<ul class="hoi">${a.items.map(i => `<li><div><span><strong>${esc(i.name)}</strong><small>${esc(i.by)}</small></span><button class="text" data-yomi-file="${esc(i.id)}">書類を見る</button></div>${why[i.yomi.auto] ? `<p style="margin:4px 0"><b>${why[i.yomi.auto]}</b></p>` : ''}${yomiArea(i)}${ym.form?.id === i.id ? '' : `${why[i.yomi.auto] ? `<button class="text" data-yomi-seen="${esc(i.id)}">合っている</button>　` : ''}<button class="text" data-yomi-drop="${esc(i.id)}">この書類を取り消す</button>`}</li>`).join('')}</ul>` : ''}`;
 }
 // 5件ずつ送り、進み具合を出す。途中でやめても、保存した分は残る
 async function yomiAll() {
@@ -849,6 +857,14 @@ view.addEventListener('click', async e => {
   if (d.yomiAll === 'go') return yomiAll();
   if (d.yomiAll) { ym.ask = d.yomiAll === 'ask'; return yomiDraw() }
   if (d.yomiDrop) { b.disabled = true; try { await send('portalYomitoriDrop', { id: d.yomiDrop, list: true }); return yomiDraw('取り消しました。') } catch (x) { return yomiDraw(x.message) } }
+  if (d.yomiSwitch !== undefined || d.yomiSeen || d.yomiAuto !== undefined) {
+    b.disabled = true;
+    if (d.yomiAuto !== undefined) ym.auto = !ym.auto;
+    try {
+      await send(d.yomiSeen ? 'portalYomitoriSeen' : d.yomiAuto !== undefined ? 'portalYomitoriList' : 'portalYomitoriAuto', { id: d.yomiSeen, on: d.yomiSwitch === '1', list: true });
+      return yomiDraw(d.yomiSeen ? '確かめた印を付けました。' : d.yomiAuto !== undefined ? '' : d.yomiSwitch ? '自動の保存を始めました。10分ごとに保存します。' : '自動の保存を止めました。');
+    } catch (x) { return yomiDraw(x.message) }
+  }
   if (d.yomiEdit) { const i = yomiOf(d.yomiEdit); return open1(i, i.yomi.kind) }
   if (d.yomiJoin || d.yomiOk || d.yomiAgain) {
     b.disabled = true;
@@ -886,7 +902,8 @@ function hoiFound() {
 function hoiAdd(win, files, ankenId = '') {
   if (!hoi.queue.some(x => !x.err)) hoi.total = hoi.queue.length;
   hoi.total += files.length;
-  hoi.queue.push(...[...files].map(file => ({ win, file, ankenId }))); hoi.note = '';
+  const t = Math.max(Date.now() - files.length, (hoi.at || 0) + 1); hoi.at = t + files.length; // 選んだ順に並ぶよう、1つずつ違う時刻を付ける
+  hoi.queue.push(...[...files].map((file, n) => ({ win, file, ankenId, at: new Date(t + n).toISOString() }))); hoi.note = '';
   hoiDraw($('hoi')?.dataset.case); hoiRun();
 }
 // 3つずつ同時に送る。失敗した分は残し、押せば送り直せる（サーバーが同じ中身を見分けるので二重に入らない）
@@ -900,7 +917,7 @@ async function hoiRun() {
     while ((x = hoi.queue.find(x => !x.err && !x.on))) {
       x.on = true;
       try {
-        const p = { window: x.win, ankenId: x.ankenId, ...await pack(x.file, x.win === 'self' ? 2000 : 2600, x.win === 'self' ? .85 : .8) }; // 書類は文字が読めるよう大きめに残す
+        const p = { window: x.win, ankenId: x.ankenId, at: x.at, ...await pack(x.file, x.win === 'self' ? 2000 : 2600, x.win === 'self' ? .85 : .8) }; // 書類は文字が読めるよう大きめに残す
         let r;
         // 電波の切れ目や混み合いで落ちたときは、1回だけ自動で送り直す
         try { r = await send('portalHoihoiPut', p) } catch (e) { if (e.final) throw e; await new Promise(ok => setTimeout(ok, 1500)); r = await send('portalHoihoiPut', p) }
@@ -1099,12 +1116,13 @@ function filePicker(el, files, label = '写真・ファイルを付ける') {
 
 // サーバーに送って、返ってきた最新の依頼一覧に入れ替える
 async function send(action, params) {
+  if (action.startsWith('portalYomitori') && params.list) params = { ...params, auto: ym.auto };
   if (DEMO) return demoSend(action, params);
   const r = await api(action, { token: store.get('portal_token'), ...params });
   if (r.auth) { signedOut(); throw new Error('ログインの期限が切れました。画面を開き直してください') }
   // 同時に送ると、先に作られた古い一覧があとから届くことがある。今より古い一覧では上書きしない
-  const last = l => l.reduce((m, i) => i.at > m ? i.at : m, '');
-  if (r.hoihoi && !(action === 'portalHoihoiPut' && last(r.hoihoi) < last(data.hoihoi.items))) { sends++; Object.assign(data.hoihoi, { items: r.hoihoi }, r.hoihoiMore) }
+  const last = l => l.reduce((m, i) => i.at > m ? i.at : m, ''), old = r.hoihoiMore?.rev ? r.hoihoiMore.rev < (data.hoihoi.rev || 0) : last(r.hoihoi || []) < last(data.hoihoi.items);
+  if (r.hoihoi && !(action === 'portalHoihoiPut' && old)) { sends++; Object.assign(data.hoihoi, { items: r.hoihoi }, r.hoihoiMore) }
   if (r.koushin) { sends++; data.koushin = r.koushin }
   if (r.pays) hoi.pays = r.pays;
   if (r.furikomi) fk.data = r.furikomi;
@@ -1601,6 +1619,8 @@ const demoKoStart = () => {
     { id: 'e5', start: m(-26), product: '', name: '見本商店', shop: '', company: 'サンプル電力', from: m(9), to: end(10), tanto: '', plans: [plan('見本プラン 30A', ym1(m(-26)), '3年（自動更新）', '5,000円', '第1段階 19.90円/kWh')] },
     ...[['1', 'あおば食堂', m(-1), '', false, '4'], ['2', 'みなと整骨院', m(2), '', true, '4'], ['3', '株式会社さくら製作所', m(8), '', false, '5'], ['4', 'カフェこもれび', '', '来年の春ごろ', false, '4']].map(([id, name, from, text, guess, tanto]) => ({ id: 'l' + id, kind: 'loan', caseId: id, name, shop: '', company: '', product: '電子ブレーカー', start: '', from, to: '', text, guess, tanto, plans: [] }))].map(k => ({ sure: false, done: false, ...k }));
 };
+let demoAuto = true;
+const demoAutos = () => demoHoi.filter(i => i.yomi?.state === '確認済み' && i.yomi.auto);
 let demoBoss = false, demoHoi = [], demoSaki = [], demoCsv = [];
 const demoBanks = code => (code ? [['001', '本店', 'ホンテン'], ['002', '見本町', 'ミホンチヨウ'], ['101', '駅前', 'エキマエ']] : [['0001', '見本', 'ミホン'], ['0002', '見本信用金庫', 'ミホンシンヨウキンコ'], ['0003', 'サンプル', 'サンプル']]).map(([code, name, kana]) => ({ code, name, kana, hira: '' }));
 function demoStart() {
@@ -1609,7 +1629,8 @@ function demoStart() {
   const bill = (id, byId, payee, amount, due, paidAt = '') => ({ id, at: new Date().toISOString(), byId, window: 'pay', name: `${today()}_${payee}_請求書.pdf`, kind: '請求書', payee, amount, due, paidAt, editedAt: id });
   const know = (id, byId, file) => ({ id, at: new Date().toISOString(), byId, window: 'know', name: today() + '_' + file, yomi: demoRead(file) });
   const bulk = (id, shop) => { const i = know(id, '', `${shop}_電気明細.pdf`); Object.assign(i, { bulk: true }); i.yomi.fit = true; return i };
-  demoHoi = [bulk('k8', '見本食堂'), bulk('k9', '見本美容室'), know('k1', '2', '電気明細_11月.pdf'), know('k2', '2', '試算表.pdf'), know('k3', '2', '申込確認書.pdf'), know('k4', '2', 'キュービクル点検表.pdf'), { id: 'h1', at: new Date().toISOString(), byId: '4', window: 'self', name: today() + '_分電盤.jpg', ankenId: '', ankenName: '' },
+  const auto = (id, shop, why) => { const i = bulk(id, shop); Object.assign(i.yomi, { state: '確認済み', fit: false, auto: why }); return i };
+  demoHoi = [auto('a1', '見本クリニック', '抜き取り'), auto('a2', '見本商店', '名義'), auto('a3', '見本製作所', '自動'), bulk('k8', '見本食堂'), bulk('k9', '見本美容室'), know('k1', '2', '電気明細_11月.pdf'), know('k2', '2', '試算表.pdf'), know('k3', '2', '申込確認書.pdf'), know('k4', '2', 'キュービクル点検表.pdf'), { id: 'h1', at: new Date().toISOString(), byId: '4', window: 'self', name: today() + '_分電盤.jpg', ankenId: '', ankenName: '' },
     { id: 'p0', at: new Date().toISOString(), byId: '2', window: 'pay', name: today() + '_スキャン0012.pdf', kind: '' },
     bill('p1', '1', '見本電設', '330000', monthEnd(0)), bill('p2', '2', '見本電材', '128700', monthEnd(0)), bill('p3', '2', '見本電材', '128700', monthEnd(0)), bill('p4', '1', '見本広告', '55000', monthEnd(0), new Date().toISOString()),
     bill('p5', '1', 'サンプル電気', '242000', monthEnd(1)), bill('p6', '1', '見本印刷', '19800', monthEnd(-1))];
@@ -1748,7 +1769,8 @@ async function demoSend(action, p) {
   if (action === 'portalRequestFile') return demoFiles[p.fileId];
   if (action.startsWith('portalHoihoi')) {
     const i = demoHoi.find(i => i.id === p.id), a = data.anken.find(a => a.id === p.ankenId), keep = { editedAt: now };
-    if (action === 'portalHoihoiPut') demoHoi.unshift({ id: 'h' + Date.now() + Math.random(), at: now, byId: data.member.id, window: p.window, name: [today(), a?.name, p.name].filter(Boolean).join('_'), original: p.name, kind: '', ankenId: p.ankenId, ankenName: a?.name || '', copied: !!a, mime: p.mime, data: p.data, yomi: p.window === 'pay' ? undefined : demoRead(p.name) });
+    if (action === 'portalHoihoiPut') demoHoi.unshift({ id: 'h' + Date.now() + Math.random(), at: p.at || now, byId: data.member.id, window: p.window, name: [today(), a?.name, p.name].filter(Boolean).join('_'), original: p.name, kind: '', ankenId: p.ankenId, ankenName: a?.name || '', copied: !!a, mime: p.mime, data: p.data, yomi: p.window === 'pay' ? undefined : demoRead(p.name) });
+    if (action === 'portalHoihoiPut') demoHoi.sort((a, b) => b.at.localeCompare(a.at));
     if (action === 'portalHoihoiCase') Object.assign(i, { ankenId: a.id, ankenName: a.name, copied: true, name: i.name.replace(i.ankenName ? `_${i.ankenName}_` : '_', `_${a.name}_`) });
     if (action === 'portalHoihoiUndo') demoHoi.splice(demoHoi.indexOf(i), 1);
     if (action === 'portalHoihoiFile') return { ok: true, mime: i.mime, data: i.data };
@@ -1780,8 +1802,10 @@ async function demoSend(action, p) {
     if (action === 'portalYomitoriOk' || action === 'portalYomitoriAgain') i.yomi = demoRead(i.name);
     data.hoihoi.items = demoHoi.filter(i => i.byId === data.member.id); data.hoihoi.yomiWait = demoBoss ? demoYomi().length : 0;
     if (action === 'portalYomitoriAll') { for (const d of p.docs) { const x = demoHoi.find(i => i.id === d.id); x.yomi = { ...x.yomi, state: '確認済み', fit: false } } }
+    if (action === 'portalYomitoriSeen') i.yomi.auto = '見た';
+    if (action === 'portalYomitoriAuto') demoAuto = p.on;
     if (action === 'portalYomitoriDrop') demoHoi = demoHoi.filter(x => x !== i);
-    if (p.list) { ym.list = demoYomi().map(i => ({ ...i, by: i.byId ? who(i.byId) : 'まとめて入れた書類' })); ym.info = { total: ym.list.length, ng: 1, cases: 1, url: 'https://drive.google.com/' } }
+    if (p.list) { ym.list = demoYomi().map(i => ({ ...i, by: i.byId ? who(i.byId) : 'まとめて入れた書類' })); ym.info = { total: ym.list.length, ng: 1, cases: 1, url: 'https://drive.google.com/', auto: { on: demoAuto, total: demoAutos().length, look: demoAutos().filter(i => ['抜き取り', '名義'].includes(i.yomi.auto)).length, items: p.auto ? demoAutos().map(i => ({ ...i, by: 'まとめて入れた書類' })) : [] } } }
     return { ok: true };
   }
   if (action.startsWith('portalFurikomi')) {
