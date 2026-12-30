@@ -199,26 +199,46 @@ function loadScript(src) {
 
 async function start() {
   if (DEMO) return showPortal(demoData());
-  // 前回の内容があれば先に出し、LINEの準備と最新データの読み込みを裏で同時に進める
-  const last = store.get('portal_token') && lastRead();
+  // 期限が切れたログインで一度問い合わせると、その分待つ。先に見分けてログインに進む
+  if (store.get('portal_token') && !tokenLeft()) { store.del('portal_token'); store.del('portal_last') }
+  // 前回の内容があれば先に出す。なければ、お客様の情報が入っていない枠（メニューと依頼の種類）だけを出す。LINEの準備と最新データの読み込みは裏で同時に進める
+  const last = store.get('portal_token') && lastRead() || shellRead();
   if (last) { showPortal(last); busy(true) }
   liffReady = loadScript('https://static.line-scdn.net/liff/edge/2/sdk.js').then(() => liff.init({ liffId: CONFIG.LIFF_ID }));
-  liffSettled = Promise.race([liffReady.catch(console.error), new Promise(ok => setTimeout(ok, 4000))]).then(() => { liffDone = true });
+  liffSettled = Promise.race([liffReady.catch(console.error), new Promise(ok => setTimeout(ok, 4000))]).then(() => { liffDone = true; if (pend != null) { const h = pend; pend = null; if (location.hash !== '#' + h) { quiet = true; location.hash = h } } });
   try {
-    if (store.get('portal_token') && await boot()) return;
+    if (store.get('portal_token') && await boot()) { renew(); return }
     await signIn();
   } catch (e) {
-    // 通信の失敗だけなら、前回の内容を残す
-    if (!data || !store.get('portal_token')) throw e;
-    console.error(e); $('old').hidden = false;
+    keepOld(e);
   } finally { busy(false) }
+}
+// 通信の失敗だけなら、今出ている内容を残す
+function keepOld(e) {
+  if (!data || !store.get('portal_token')) throw e;
+  console.error(e);
+  $('old').textContent = data.wait ? '通信できなかったため、一部を表示できていません。「最新にする」を押してください。' : '通信できなかったため、前回の内容を表示しています。';
+  $('old').hidden = false;
+  if (data.wait) showPortal({ ...data, stop: true });
+}
+// ログインの残り日数（期限が切れていれば0）。期限の確認と署名の確認はサーバーでも行う
+const tokenLeft = () => { const t = Number(String(store.get('portal_token')).split(':')[2]); return t ? Math.max(0, (t * 1000 - Date.now()) / 864e5) : 9 }; // 形が違うものは、サーバーに任せる
+// 期限が近ければ、使っている間に裏でLINEに確かめ直す。LINEの画面に移る必要があるときは何もしない
+async function renew() {
+  if (tokenLeft() > 4) return;
+  try {
+    await liffReady;
+    if (!liff.isLoggedIn()) return;
+    const r = await api('portalLogin', { accessToken: liff.getAccessToken() });
+    if (r.ok && store.get('portal_token')) store.set('portal_token', r.token);
+  } catch (e) { console.error(e) }
 }
 let liffReady = null, liffSettled = null, liffDone = false, sends = 0;
 function busy(on) { const b = $('reload'); b.disabled = on; b.textContent = on ? '更新中' : '最新にする' }
 
 // 前回の内容の控え。金額は残さず、3日たったものと、ログインが切れた人のものは消す
 const LAST_DAYS = 3;
-function lastSave(r) { store.set('portal_last', JSON.stringify({ at: Date.now(), r: { ...r, koushin: undefined, anken: r.anken.map(({ deal, ...a }) => a), hoihoi: r.hoihoi && { ...r.hoihoi, payees: [], items: r.hoihoi.items.map(({ payee, amount, due, yomi, ...i }) => ({ ...i, yomi: yomi && { ...yomi, rows: [], n: 0, company: '' } })) }, requests: r.requests.map(({ values, ...q }) => ({ ...q, log: q.log.map(l => l.act === '内容の直し' ? { ...l, note: '' } : l) })) } })) }
+function lastSave(r) { shellSave(r); store.set('portal_last', JSON.stringify({ at: Date.now(), r: { ...r, koushin: undefined, wait: undefined, stop: undefined, anken: r.anken.map(({ deal, keys, ...a }) => a), hoihoi: r.hoihoi && { ...r.hoihoi, payees: [], items: r.hoihoi.items.map(({ payee, amount, due, yomi, ...i }) => ({ ...i, yomi: yomi && { ...yomi, rows: [], n: 0, company: '' } })) }, requests: r.requests.map(({ values, ...q }) => ({ ...q, log: q.log.map(l => l.act === '内容の直し' ? { ...l, note: '' } : l) })) } })) }
 function lastRead() {
   try {
     const x = JSON.parse(store.get('portal_last'));
@@ -227,7 +247,16 @@ function lastRead() {
   store.del('portal_last');
   return null;
 }
-function signedOut() { store.del('portal_token'); store.del('portal_last') }
+function signedOut() { for (const k of ['portal_token', 'portal_last', 'portal_waku']) store.del(k) }
+// 枠の控え。メニュー、社員の名前、依頼の種類、データの窓口だけ。お客様の情報は入れない。使えなくなった人のものは消す
+function shellSave(r) {
+  const { member, menu, people, kinds, cyzenAt, hoihoi: h } = r;
+  store.set('portal_waku', JSON.stringify({ member, menu, people, kinds, cyzenAt, hoihoi: h && { windows: h.windows, kinds: h.kinds, items: [], payees: [], pay: h.pay && { ...h.pay, wait: 0 }, yomiWait: 0, yomiAuto: h.yomiAuto } }));
+}
+function shellRead() {
+  try { const r = JSON.parse(store.get('portal_waku')); if (r.member && r.kinds && r.people && r.menu) return { ...r, anken: [], requests: [], wait: { irai: 1, anken: 1, docs: 1 } } } catch {}
+  return null;
+}
 // ログインし直せなかったときは、前回の内容を画面からも消す
 function hideData() { data = null; hoi.pays = hoi.form = fk.data = fk.form = ym.list = ym.form = null; $('nav').hidden = true; $('reload').hidden = true; $('old').hidden = true }
 
@@ -237,8 +266,8 @@ async function signIn() {
   await liffReady;
   if (!liff.isLoggedIn()) return lineLogin();
   const r = await api('portalLogin', { accessToken: liff.getAccessToken() });
-  if (r.ok) { store.set('portal_token', r.token); sessionTry(false); if (!await boot()) throw new Error('ログインを完了できませんでした'); return }
-  if (r.needCode) return askCode(r.lineName);
+  if (r.ok) { store.set('portal_token', r.token); partsSet(r); sessionTry(false); if (!await boot()) throw new Error('ログインを完了できませんでした'); return }
+  if (r.needCode) { signedOut(); return askCode(r.lineName) }
   // LINE側の期限切れは一度だけ自動でやり直す。繰り返しの読み込みは防ぐ
   if (r.relogin && !liff.isInClient() && sessionTry(true)) { liff.logout(); return lineLogin() }
   throw new Error(r.error || 'ログインできませんでした');
@@ -251,20 +280,42 @@ function sessionTry(use) {
   } catch { return false }
 }
 
+// サーバーが分けて返せるか。返せない版のときは、前と同じく1回で全部を受け取る
+function partsSet(r) { if (r.parts) store.set('portal_parts', '1'); else store.del('portal_parts') }
 async function boot() {
-  const before = sends, r = await api('portalBoot', { token: store.get('portal_token') });
-  if (r.auth) { signedOut(); return false }
-  if (!r.ok) throw new Error(r.error || 'データを読み込めませんでした');
-  if (data && sends !== before) { r.requests = data.requests; if (r.hoihoi && data.hoihoi) r.hoihoi.items = data.hoihoi.items } // 読み込み中に送った依頼を古い内容で消さない
-  lastSave(r);
+  const parts = store.get('portal_parts') ? ['irai', 'anken', 'docs'] : [''], before = sends, first = !data;
+  let out = false, full = false;
+  // 届いた分から画面に出す。依頼の分が届くまでは、出す枠がない
+  const got = {}, take = r => {
+    if (r.auth) { out = true; return }
+    if (!r.ok) throw new Error(r.error || 'データを読み込めませんでした');
+    if (out || full) return;
+    partsSet(r);
+    const { ok, parts: _, part, ...x } = r;
+    if (sends !== before && data) { // 読み込み中に送った依頼を古い内容で消さない
+      if (x.requests && !data.wait?.irai) x.requests = data.requests;
+      if (x.hoihoi && data.hoihoi && !data.wait?.docs) x.hoihoi.items = data.hoihoi.items;
+    }
+    if (part) Object.assign(got, x, { [part + 'Got']: 1 }); else { full = true; showPortal(x); return }
+    if (!data && !got.member) return;
+    const wait = {}; for (const p of ['irai', 'anken', 'docs']) if (!got[p + 'Got'] && (first || data?.wait?.[p])) wait[p] = 1;
+    const { iraiGot, ankenGot, docsGot, ...y } = first && !data ? got : x;
+    showPortal({ anken: [], requests: [], hoihoi: null, ...data, ...y, stop: undefined, wait: Object.keys(wait).length ? wait : undefined });
+  };
+  // 読むだけなので、つながらなかったときは一度だけやり直す
+  const ask = (part, again) => api('portalBoot', { token: store.get('portal_token'), ...(part && { part }) }).catch(e => { if (again) throw e; return new Promise(ok => setTimeout(ok, 1000)).then(() => ask(part, true)) });
+  const all = await Promise.allSettled(parts.map(part => ask(part).then(take)));
+  if (out) { signedOut(); return false }
+  const bad = all.find(x => x.status === 'rejected');
+  if (bad && !full) throw bad.reason;
+  lastSave(data);
   $('old').hidden = true;
-  showPortal(r);
   return true;
 }
 
 // 名前を open にしない。ブラウザー本来の window.open を上書きし、LINEの中で外部リンクが開かなくなる
 function showPortal(r) {
-  data = r; loadedAt = Date.now();
+  data = r; if (!r.wait) loadedAt = Date.now();
   tidy(data.anken);
   for (const a of data.anken) a.keys = FIELDS.map(([k, label]) => [fold(a[k]), label, a[k]]);
   const first = $('nav').hidden;
@@ -307,7 +358,9 @@ function fail(e) {
 let listScroll = 0;
 function route() {
   if (!data) return;
-  const h = location.hash.slice(1);
+  const h = here();
+  // まだ届いていない案件や依頼を開こうとしている
+  if (data.wait && (h.startsWith('case-') && !data.anken.some(a => a.id === h.slice(5)) && data.wait.anken || h.startsWith('req-') && !data.requests.some(r => r.id === h.slice(4)) && data.wait.irai || h === 'koushin' && !data.koushin && data.wait.docs)) { view.innerHTML = `<div style="margin-top:20px">${loadingBox()}</div>`; return }
   const c = h.startsWith('case-') && data.anken.find(a => a.id === h.slice(5));
   const cases = h === 'cases' || h.startsWith('case-');
   const q = h.startsWith('req-') && data.requests.find(r => r.id === h.slice(4));
@@ -318,10 +371,14 @@ function route() {
   if (h !== 'pay' && hoi.form?.list) hoi.form = null;
   if (h === 'new') { compose(); scrollTo(0, 0) } else if (h === 'pay' && data.hoihoi?.pay) { payView(); scrollTo(0, 0) } else if (h === 'yomi' && data.hoihoi?.pay && data.hoihoi.kinds?.length) { yomiView(); scrollTo(0, 0) } else if (h === 'csv' && data.hoihoi?.pay?.csv) { csvView(); scrollTo(0, 0) } else if (h === 'koushin' && data.koushin) { koView(); scrollTo(0, 0) } else if (h === 'flow' && boss()) { reqBack = 'flow'; flowView(); scrollTo(0, 0) } else if (q) { reqDetail(q); scrollTo(0, 0) } else if (reqs) { reqBack = 'req'; reqList(); if (reqJump) $('reqtabs').scrollIntoView(); else scrollTo(0, 0); reqJump = false } else if (c) { detail(c); scrollTo(0, 0) } else if (cases) { list(); scrollTo(0, listScroll) } else { home(); scrollTo(0, 0) }
 }
+// LINEはURLの#の後ろにログイン情報を入れてくる。LINEの準備が終わるまでは、画面だけを切り替え、URLはあとで合わせる
+let pend = null, quiet = false;
+const here = () => pend ?? location.hash.slice(1);
+const loadingBox = () => `<p class="empty" role="status">${data.stop ? '読み込めませんでした。上の「最新にする」を押してください。' : '読み込んでいます'}</p>`;
 const go = h => {
-  // LINEはURLの#の後ろにログイン情報を入れてくる。LINEの準備が終わるまでURLを書き換えない
-  if (liffSettled && !liffDone) return liffSettled.then(() => go(h));
-  if (location.hash === '#cases') listScroll = scrollY; if (location.hash === '#' + h) route(); else location.hash = h
+  if (here() === 'cases') listScroll = scrollY;
+  if (liffSettled && !liffDone) { pend = h; return route() }
+  if (location.hash === '#' + h) route(); else location.hash = h;
 };
 
 // ---------- 部品 ----------
@@ -342,7 +399,7 @@ async function koSend(p, note) {
   ko.busy = true; ko.undo = '';
   try { await send('portalKoushinSet', p); ko.note = note; ko.edit = ''; if (p.done) { ko.open = ''; ko.undo = p.id } } catch (e) { ko.note = e.message }
   ko.busy = false;
-  if (location.hash === '#koushin') { koView(); scrollTo(0, 0) }
+  if (here() === 'koushin') { koView(); scrollTo(0, 0) }
 }
 const KO_KINDS = { denki: { label: '電気の契約', groups: [['now', '今が更新の時期'], ['soon', '3か月以内に始まる'], ['ask', '更新の時期が分からない'], ['later', 'それより先']] }, loan: { label: 'ローン・リース', groups: [['now', '更新時期を過ぎた'], ['soon', '3か月以内'], ['later', '1年以内'], ['ask', '日付になっていないもの']] } };
 const koKind = k => k.kind === 'loan' ? 'loan' : 'denki', koTag = k => k.kind === 'loan' ? '時期を過ぎた' : '今が更新の時期';
@@ -447,11 +504,11 @@ function home() {
   <button class="main" data-new style="margin-top:0">依頼する</button>
   ${toolTiles()}
   ${reqBlock('自分がやる依頼', todo(), 'todo')}
-  <p id="my-done" class="band" style="margin:10px 0 0"><span>終えた依頼</span><span><b>今月 ${doneIn(0, m.id).length}件</b>　先月 ${doneIn(1, m.id).length}件</span></p>
+  <p id="my-done" class="band"${data.wait?.irai ? ' hidden' : ''} style="margin:10px 0 0"><span>終えた依頼</span><span><b>今月 ${doneIn(0, m.id).length}件</b>　先月 ${doneIn(1, m.id).length}件</span></p>
   ${reqBlock('自分が出した依頼', sent(), 'sent')}
   ${koBlock()}
   <h2>案件の停滞</h2>
-  ${m.scope === 'none' ? '' : `<div class="counts"><button class="red" data-stale="red"><b>${red}</b><small>赤の停滞案件</small></button><button class="yellow" data-stale="yellow"><b>${yel}</b><small>黄色の停滞案件</small></button></div>
+  ${m.scope === 'none' ? '' : data.wait?.anken ? loadingBox() : `<div class="counts"><button class="red" data-stale="red"><b>${red}</b><small>赤の停滞案件</small></button><button class="yellow" data-stale="yellow"><b>${yel}</b><small>黄色の停滞案件</small></button></div>
   <h2>長く止まっている案件</h2>${top.length ? `<ul class="cards">${top.map(a => card(a)).join('')}</ul>` : '<p class="empty">止まっている案件はありません。</p>'}
   <h2>今日から7日間の工事</h2>${koji.length ? `<ul class="rows">${koji.map(a => `<li><button data-case="${esc(a.id)}"><time>${jp(a.kojiStart)}</time><span>${esc(a.name || a.shop)}<small>${esc([a.kojiTime, a.kojiCo, a.tanto].filter(Boolean).join(' / '))}</small></span></button></li>`).join('')}</ul>` : '<p class="empty">予定されている工事はありません。</p>'}`}`;
 }
@@ -467,7 +524,7 @@ function chips() {
   const names = [...new Set([...PINNED, ...Object.keys(n)])].filter(s => n[s] || PINNED.includes(s))
     .sort((a, b) => score(b) - score(a) || (STATUS_ORDER.indexOf(a) + 1 || 99) - (STATUS_ORDER.indexOf(b) + 1 || 99));
   const stale = active().filter(a => a.level).length;
-  return [['', 'すべて'], ['@stale', `停滞中 ${stale}`], ...names.map(s => [s, `${s} ${n[s] || 0}`])]
+  return [['', 'すべて'], ['@stale', data.wait?.anken ? '停滞中' : `停滞中 ${stale}`], ...names.map(s => [s, data.wait?.anken ? s : `${s} ${n[s] || 0}`])]
     .map(([v, l]) => `<button data-status="${esc(v)}" aria-pressed="${v === f.status || (v === '@stale' && f.status.startsWith('@'))}">${esc(l)}</button>`).join('');
 }
 
@@ -515,8 +572,8 @@ function list() {
 }
 function draw() {
   const r = matches();
-  $('count').textContent = `${r.length}件${f.status === '@red' ? '（赤のみ）' : f.status === '@yellow' ? '（黄色のみ）' : ''}`;
-  $('list').innerHTML = r.length ? r.slice(0, f.shown).map(([a, hit]) => card(a, hit)).join('') : '<li class="empty">当てはまる案件がありません。言葉を短くするか、絞り込みを「すべて」に戻してください。</li>';
+  $('count').textContent = data.wait?.anken ? '' : `${r.length}件${f.status === '@red' ? '（赤のみ）' : f.status === '@yellow' ? '（黄色のみ）' : ''}`;
+  $('list').innerHTML = r.length ? r.slice(0, f.shown).map(([a, hit]) => card(a, hit)).join('') : data.wait?.anken ? `<li>${loadingBox()}</li>` : '<li class="empty">当てはまる案件がありません。言葉を短くするか、絞り込みを「すべて」に戻してください。</li>';
   $('more').hidden = r.length <= f.shown;
 }
 
@@ -1062,8 +1119,8 @@ const todoRow = r => `<li><button data-req="${esc(r.id)}"><span style="flex:1;mi
 const reqCard = (r, why = '') => `<li><button class="req" data-req="${esc(r.id)}"><span class="tag">${esc(r.status)}</span> ${dueTag(r)} ${why || checkTag(r)}
   <strong>${esc(r.kind)}${r.info ? '：' + esc(r.info.name) : ''}</strong>${r.body || r.values ? `<small>${esc(r.body.slice(0, 60) || [jp(r.values.v.date), r.values.v.time, r.values.v.result, r.values.v.keiyaku, r.values.v.teian, r.values.v.item].filter(Boolean).join(' / '))}</small>` : ''}
   <small>${esc(who(r.fromId))} から ${esc(r.assigneeId ? who(r.assigneeId) : toNames(r) + '（担当は未定）')} へ</small>${closer(r)}</button></li>`;
-const reqBlock = (title, list, tab) => `<div class="head"><h2>${title} ${list.length}件</h2>${list.length > 3 ? `<button data-reqtab="${tab}">すべて見る</button>` : ''}</div>
-  ${list.length ? `<ul class="cards">${list.slice(0, 3).map(r => reqCard(r)).join('')}</ul>` : ''}`;
+const reqBlock = (title, list, tab) => { const none = data.wait?.irai && '読み込んでいます'; return `<div class="head"><h2>${title}${data.wait?.irai ? '' : ` ${list.length}件`}</h2>${list.length > 3 ? `<button data-reqtab="${tab}">すべて見る</button>` : ''}</div>
+  ${list.length ? `<ul class="cards">${list.slice(0, 3).map(r => reqCard(r)).join('')}</ul>` : none ? `<p class="empty">${none}</p>` : ''}` };
 function badge() { const n = todo().length; $('badge').textContent = n; $('badge').hidden = !n }
 
 let reqTab = 'sent', reqWho = '', reqQ = '', reqJump = false; // reqJump＝一覧の所まで送って見せる
@@ -1105,10 +1162,10 @@ function openWindow(win) {
 }
 function reqList() {
   const mine = todo();
-  view.innerHTML = `<h1>やること ${mine.length}件</h1>${mine.length ? `<ul class="rows" id="todo">${mine.slice(0, todoAll ? mine.length : TODO_SHOWN).map(todoRow).join('')}</ul>${mine.length > TODO_SHOWN ? `<p style="text-align:center;margin:4px 0 0"><button class="text" id="todo-more" aria-expanded="${todoAll}">${todoAll ? '閉じる' : `ほか${mine.length - TODO_SHOWN}件を見る`}</button></p>` : ''}` : ''}
-    ${boss() ? `<button class="band${stuckAll().length ? ' yellow' : ''}" id="to-flow" style="width:100%;margin-top:12px"><span><b>全体の滞り ${stuckAll().length}件</b></span><span>今月の完了 ${doneIn(0).length}件</span></button>` : ''}
+  view.innerHTML = `<h1>やること${data.wait?.irai ? '' : ` ${mine.length}件`}</h1>${data.wait?.irai ? loadingBox() : mine.length ? `<ul class="rows" id="todo">${mine.slice(0, todoAll ? mine.length : TODO_SHOWN).map(todoRow).join('')}</ul>${mine.length > TODO_SHOWN ? `<p style="text-align:center;margin:4px 0 0"><button class="text" id="todo-more" aria-expanded="${todoAll}">${todoAll ? '閉じる' : `ほか${mine.length - TODO_SHOWN}件を見る`}</button></p>` : ''}` : ''}
+    ${boss() && !data.wait?.irai ? `<button class="band${stuckAll().length ? ' yellow' : ''}" id="to-flow" style="width:100%;margin-top:12px"><span><b>全体の滞り ${stuckAll().length}件</b></span><span>今月の完了 ${doneIn(0).length}件</span></button>` : ''}
     ${reqWindows()}${data.hoihoi ? '<h1>データホイホイ</h1><div id="hoi"></div>' : ''}<h2>依頼の一覧</h2>
-    <div class="chips" id="reqtabs" style="scroll-margin-top:80px">${Object.entries(reqTabs()).map(([k, [l, x]]) => `<button data-reqtab="${k}" aria-pressed="${k === reqTab}">${l} ${x.length}</button>`).join('')}</div>
+    <div class="chips" id="reqtabs" style="scroll-margin-top:80px">${Object.entries(reqTabs()).map(([k, [l, x]]) => `<button data-reqtab="${k}" aria-pressed="${k === reqTab}">${l}${data.wait?.irai ? '' : ` ${x.length}`}</button>`).join('')}</div>
     <div class="form"><input type="search" id="req-q" aria-label="依頼を検索" placeholder="会社名・内容・人の名前で検索" value="${esc(reqQ)}"><select id="req-who" aria-label="担当で絞り込む" style="margin-top:8px"></select></div>
     <ul class="cards" id="reqs" style="margin-top:12px"></ul>`;
   $('req-q').addEventListener('input', e => { reqQ = e.target.value; reqDraw() });
@@ -1158,7 +1215,7 @@ function whoOptions() {
   const open = data.requests.filter(r => OPEN.includes(r.status)), n = id => open.filter(r => (r.assigneeId || 'none') === id).length;
   const ids = [...new Set(data.requests.map(r => r.assigneeId).filter(Boolean))].filter(who).sort((a, b) => n(b) - n(a));
   if (reqWho && reqWho !== 'none' && !ids.includes(reqWho)) reqWho = '';
-  return [['', '担当：全員'], ['none', `担当：未定（進行中 ${n('none')}件）`], ...ids.map(id => [id, `担当：${who(id)}（進行中 ${n(id)}件）`])].map(([v, l]) => `<option value="${esc(v)}"${v === reqWho ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  return [['', '担当：全員'], ['none', `担当：未定${data.wait?.irai ? '' : `（進行中 ${n('none')}件）`}`], ...ids.map(id => [id, `担当：${who(id)}（進行中 ${n(id)}件）`])].map(([v, l]) => `<option value="${esc(v)}"${v === reqWho ? ' selected' : ''}>${esc(l)}</option>`).join('');
 }
 function reqDraw() {
   const words = reqQ.normalize('NFKC').split(/\s+/).map(fold).filter(Boolean);
@@ -1167,7 +1224,7 @@ function reqDraw() {
     const hay = fold([r.kind, r.body, r.info?.name, r.info?.rep, r.info?.tel, r.info?.addr, who(r.fromId), who(r.assigneeId), toNames(r), ...r.log.map(l => l.note)].join('|'));
     return words.every(w => hay.includes(w));
   });
-  $('reqs').innerHTML = list.map(r => reqCard(r)).join('') || '<li class="empty">当てはまる依頼はありません。</li>';
+  $('reqs').innerHTML = list.map(r => reqCard(r)).join('') || (data.wait?.irai ? `<li>${loadingBox()}</li>` : '<li class="empty">当てはまる依頼はありません。</li>');
 }
 
 // 写真は長辺2000pxに縮めてから送る。ほかのファイルはそのまま送る
@@ -1205,7 +1262,7 @@ async function send(action, params) {
   const r = await api(action, { token: store.get('portal_token'), ...params });
   if (r.auth) { signedOut(); throw new Error('ログインの期限が切れました。画面を開き直してください') }
   // 同時に送ると、先に作られた古い一覧があとから届くことがある。今より古い一覧では上書きしない
-  const last = l => l.reduce((m, i) => i.at > m ? i.at : m, ''), old = r.hoihoiMore?.rev ? r.hoihoiMore.rev < (data.hoihoi.rev || 0) : last(r.hoihoi || []) < last(data.hoihoi.items);
+  const last = l => l.reduce((m, i) => i.at > m ? i.at : m, ''), old = r.hoihoiMore?.rev ? r.hoihoiMore.rev < (data.hoihoi?.rev || 0) : last(r.hoihoi || []) < last(data.hoihoi?.items || []);
   if (r.hoihoi && !(action === 'portalHoihoiPut' && old)) { sends++; Object.assign(data.hoihoi, { items: r.hoihoi }, r.hoihoiMore) }
   if (r.koushin) { sends++; data.koushin = r.koushin }
   if (r.pays) hoi.pays = r.pays;
@@ -1324,6 +1381,7 @@ function refBox(onPick = x => { draft.ref = x; keep(); refBox() }, free = true) 
         show(r.more ? 'ほかにもあります。名前や住所を足して絞り込んでください' : !cases.length && !spots.length && !memos.length ? '見つかりませんでした' : '', r.memoHits);
       } catch (x) { show('cyzenを検索できませんでした：' + x.message) }
     };
+    if (data.wait?.anken) return show('案件を読み込んでいます。少し待ってから、もう一度入れてください');
     if (!data.cyzenAt || words.join('').length < 2) return show(data.cyzenAt ? 'cyzenも探すには2文字以上入れてください' : '');
     show('cyzenを探しています');
     timer = setTimeout(find, 400, false);
@@ -1718,16 +1776,16 @@ $('reload').addEventListener('click', async e => {
   // 書いている途中でなければ、「最新にする」で画面も新しい版にする
   if (!view.querySelector('form:not([hidden])') && await newer()) return newerGo();
   busy(true);
-  try { if (DEMO) { demoStart(); showPortal(demoData()) } else if (!await boot()) await signIn() } catch (x) { fail(x) }
+  try { if (DEMO) { demoStart(); showPortal(demoData()) } else if (!await boot()) await signIn() } catch (x) { try { keepOld(x) } catch { fail(x) } }
   busy(false);
 });
-addEventListener('hashchange', route);
+addEventListener('hashchange', () => { if (quiet) quiet = false; else route() });
 // 画面に戻ってきたとき、1分以上たっていれば依頼だけ新しくする（入力中の画面は描き直さない）
 document.addEventListener('visibilitychange', async () => {
   if (DEMO || !data || document.hidden) return;
   newerCheck();
   if (Date.now() - loadedAt < 60000) return;
-  try { await send('portalRequests', {}); if (['', 'home', 'req'].includes(location.hash.slice(1))) route() } catch (x) { console.error(x) }
+  try { await send('portalRequests', {}); if (['', 'home', 'req'].includes(here())) route() } catch (x) { console.error(x) }
 });
 
 // ---------- サンプル（実在しない会社と電話番号） ----------
