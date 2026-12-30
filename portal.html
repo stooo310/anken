@@ -113,6 +113,10 @@ button:disabled{opacity:.55;cursor:default}
 .badge{display:inline-block;min-width:22px;border-radius:11px;padding:0 6px;margin-left:6px;background:var(--red);color:var(--bg);font-size:13px;line-height:22px}
 .slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .slots label,.slots button{position:relative;display:block;background:light-dark(#e3edfc,#1d2f4d);border-radius:14px;padding:14px 4px 12px;text-align:center;line-height:1.3;cursor:pointer}
+.hou{display:flex;align-items:center;gap:14px;width:100%;min-height:68px;padding:10px 18px;border-radius:14px;background:var(--blue);color:var(--on);text-align:left;line-height:1.35}
+.hou svg{width:34px;height:34px;flex:none;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.hou b,.hou small{display:block;color:inherit}.hou b{font-size:18px}.hou small{font-size:14px}
+.irai{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:center;margin-top:12px}.irai h3{margin:0;font-size:16px}
+.irai div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.irai button{min-height:52px;padding:6px 4px;border-radius:12px;background:light-dark(#e3edfc,#1d2f4d);font-size:15px;font-weight:700;line-height:1.3;text-align:center}
 .slots label:focus-within{outline:3px solid var(--blue);outline-offset:2px}
 .slots input{position:absolute;opacity:0;width:1px;height:1px;left:50%;bottom:0}
 .slots b,.slots small{display:block}.slots b{font-size:15px}.slots small{font-size:13px}
@@ -1129,34 +1133,34 @@ function reqTabs() {
   return { todo: ['やること', todo()], sent: ['出した依頼', sent()], hold: ['保留中', open.filter(r => r.status === '保留')], all: ['進行中すべて', open],
     done: ['終わった依頼', data.requests.filter(r => !OPEN.includes(r.status)).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''))] };
 }
-// 依頼の窓口。どの種類がどの窓口かは「ポータル設定」の requestWindows で決まる
+// 依頼の種類の並べ方。何についての依頼かで分ける。まだない種類も先に書いてあり、「ポータル設定」の requestKinds に足すと出る。ここにない種類は「そのほか」に出る
+const REQ_TOP = ['受注報告'], REQ_GROUPS = [['見積', ['見積書の作成', '現場調査の手配', '試算の作成']], ['工事', ['工事日程の調整', '発注の依頼', '工事店への依頼', '注文書の作成']], ['お客様', ['お客様への確認', '書類の回収', '訪問依頼', '訪問結果']], ['社内', ['決裁']]];
 const REQ_ICONS = { pin: '<path d="M32 34s-9-9-9-15a9 9 0 0 1 18 0c0 6-9 15-9 15z"/><circle cx="32" cy="19" r="3"/>', calc: '<path d="M23 9h18v25H23zM27 14h10M27 21h2M35 21h2M27 28h2M35 28h2"/>', box: '<path d="m32 9 10 5v13l-10 6-10-6V14zM22 14l10 6 10-6M32 20v13"/>' };
-const winOf = k => k.window?.label || 'そのほか', wins = () => [...new Map(data.kinds.filter(k => k.window).map(k => [k.window.label, k.window])).values()].sort((a, b) => (a.order || 0) - (b.order || 0));
+const winOf = k => REQ_TOP.includes(k.label) ? k.label : REQ_GROUPS.find(g => g[1].includes(k.label))?.[0] || 'そのほか';
+const winKinds = l => data.kinds.filter(k => winOf(k) === l), winAll = () => [...REQ_TOP, ...REQ_GROUPS.map(g => g[0]), 'そのほか'].filter(l => winKinds(l).length);
 function resumeBand() {
   const d = draft?.fixId ? parked : draft || kept();
   return wrote(d) ? `<button class="band" id="resume" style="width:100%;margin-bottom:12px"><span style="min-width:0"><b class="cut">書きかけ：${esc([d.kind || '依頼', d.values?.name || d.ref?.name].filter(Boolean).join('　'))}</b></span><span style="flex:none">続きを書く</span></button>` : '';
 }
 function reqWindows() {
-  const w = wins();
-  if (!w.length) return '<h1>依頼</h1><button class="main" data-new style="margin-top:0">依頼する</button>';
-  return `<h1>依頼ホイホイ</h1>${resumeBand()}<div class="slots">${w.map(w => `<button data-win-new="${esc(w.label)}"><svg viewBox="0 0 64 58" aria-hidden="true"><path class="p" d="M17 3h30v42H17z"/><g class="i">${REQ_ICONS[w.icon] || HOI_ICONS.memo}</g><path class="b" d="M4 38h56v20H4z"/></svg><b>${esc(w.label)}</b><small>${esc(w.note)}</small></button>`).join('')}</div>
-    ${data.kinds.some(k => !k.window) ? '<p style="text-align:center;margin:4px 0 0"><button class="text" data-win-new="そのほか">そのほかの依頼</button></p>' : ''}`;
+  return `<h1>依頼ホイホイ</h1>${resumeBand()}${data.kinds.filter(k => REQ_TOP.includes(k.label)).map(k => `<button class="hou" data-kind-new="${esc(k.label)}"><svg viewBox="15 6 34 32" aria-hidden="true">${REQ_ICONS.pin}</svg><span><b>${esc(k.label)}</b><small>受注したとき</small></span></button>`).join('')}
+    ${winAll().filter(l => !REQ_TOP.includes(l) && l !== 'そのほか').map(l => `<div class="irai"><h3>${esc(l)}</h3><div>${winKinds(l).map(k => `<button data-kind-new="${esc(k.label)}">${esc(k.label)}</button>`).join('')}</div></div>`).join('')}
+    ${winKinds('そのほか').length ? '<p style="text-align:center;margin:4px 0 0"><button class="text" data-win-new="そのほか">そのほかの依頼</button></p>' : ''}`;
 }
-// 種類を選ぶボタン。窓口から来たときは、その窓口の種類だけを出す
+// 種類を選ぶボタン。種類を押して来たときは、変えるボタンだけを出す
 function kindPick(now) {
-  if (now && draft.win && data.kinds.filter(k => winOf(k) === draft.win).length === 1) return ''; // 選ぶものがない
-  const all = [...wins().map(w => w.label), 'そのほか'], show = draft.win ? [draft.win] : all;
-  const btns = l => `<div class="pick">${data.kinds.filter(k => winOf(k) === l).map(k => `<button type="button" data-kind="${esc(k.label)}" aria-pressed="${k.label === now}">${esc(k.label)}</button>`).join('')}</div>`;
-  return `<span class="lab">種類を選んでください</span><div id="kinds">${show.filter(l => data.kinds.some(k => winOf(k) === l)).map(l => (show.length > 1 && all.length > 1 ? `<p class="note" style="margin:10px 0 4px">${esc(l)}</p>` : '') + btns(l)).join('')}
+  if (now && draft.win) return winKinds(draft.win).length === 1 ? '' : '<div id="kinds"><button type="button" class="text" style="padding-left:0" data-allkinds>種類を変える</button></div>';
+  const all = winAll(), show = draft.win ? [draft.win] : all;
+  const btns = l => `<div class="pick">${winKinds(l).map(k => `<button type="button" data-kind="${esc(k.label)}" aria-pressed="${k.label === now}">${esc(k.label)}</button>`).join('')}</div>`;
+  return `<span class="lab">種類を選んでください</span><div id="kinds">${show.map(l => (show.length > 1 ? `<p class="note" style="margin:10px 0 4px">${esc(l)}</p>` : '') + btns(l)).join('')}
     ${draft.win ? '<button type="button" class="text" data-allkinds>ほかの種類を見る</button>' : ''}</div>`;
 }
-// 窓口を選んで書き始める。別の窓口の書きかけは、会社などの答えだけを引き継ぐ
-function openWindow(win) {
+// 種類を押して書き始める。別の種類の書きかけは、会社などの答えだけを引き継ぐ
+function openWindow(win, label) {
   draft ||= kept() || newDraft();
   const before = data.kinds.find(k => k.label === draft.kind);
-  if (before && winOf(before) !== win) { if (draft.to.join() === 't:' + before.to) draft.to = []; draft.kind = ''; draft.parentId = '' }
-  // 種類が1つだけの窓口なら、選ぶ手間を省いてすぐ書き始める
-  const only = data.kinds.filter(k => winOf(k) === win);
+  if (before && (label ? before.label !== label : winOf(before) !== win)) { if (draft.to.join() === 't:' + before.to) draft.to = []; draft.kind = ''; draft.parentId = '' }
+  const only = label ? data.kinds.filter(k => k.label === label) : winKinds(win);
   if (only.length === 1 && draft.kind !== only[0].label) { draft.kind = only[0].label; if (!draft.to.length && only[0].to) draft.to = ['t:' + only[0].to] }
   draft.win = win; keep(); go('new');
 }
@@ -1736,9 +1740,10 @@ document.addEventListener('click', e => {
 
 // ---------- 操作 ----------
 view.addEventListener('click', e => {
-  const b = e.target.closest('button[data-case],button[data-status],button[data-stale],button[data-req],button[data-new],button[data-win-new],button[data-reqtab],button[data-goreq],button[data-flow]');
+  const b = e.target.closest('button[data-case],button[data-status],button[data-stale],button[data-req],button[data-new],button[data-win-new],button[data-kind-new],button[data-reqtab],button[data-goreq],button[data-flow]');
   if (!b) return;
   if (b.dataset.req) return go('req-' + b.dataset.req);
+  if (b.dataset.kindNew) { unpark(); return openWindow(winOf({ label: b.dataset.kindNew }), b.dataset.kindNew) }
   if (b.dataset.winNew) { unpark(); return openWindow(b.dataset.winNew) }
   if (b.dataset.new !== undefined) {
     unpark(); if (draft ||= kept()) draft.win = '';
