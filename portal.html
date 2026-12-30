@@ -445,7 +445,7 @@ function home() {
   ${m.scope === 'none' ? '' : `<div class="counts"><button class="red" data-stale="red"><b>${red}</b><small>赤の停滞案件</small></button><button class="yellow" data-stale="yellow"><b>${yel}</b><small>黄色の停滞案件</small></button></div>
   <h2>長く止まっている案件</h2>${top.length ? `<ul class="cards">${top.map(a => card(a)).join('')}</ul>` : '<p class="empty">止まっている案件はありません。</p>'}
   <h2>今日から7日間の工事</h2>${koji.length ? `<ul class="rows">${koji.map(a => `<li><button data-case="${esc(a.id)}"><time>${jp(a.kojiStart)}</time><span>${esc(a.name || a.shop)}<small>${esc([a.kojiTime, a.kojiCo, a.tanto].filter(Boolean).join(' / '))}</small></span></button></li>`).join('')}</ul>` : '<p class="empty">予定されている工事はありません。</p>'}`}
-  ${data.menu.length ? `<h2>メニュー</h2><ul class="rows">${data.menu.map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener"><span>${esc(x.label)}<small>${esc(x.description)}</small></span></a></li>`).join('')}</ul>` : ''}`;
+  ${data.menu.length ? `<h2>メニュー</h2><ul class="rows">${data.menu.map(x => `<li><a href="${esc(x.url)}"${sameSite(x.url) ? '' : ' target="_blank" rel="noopener"'}><span>${esc(x.label)}<small>${esc(x.description)}</small></span></a></li>${sameSite(x.url) ? `<li><a href="${esc(x.url)}?otameshi"><span>書類の読み取り（お試し）<small>写真を入れて、読めるかを試す</small></span></a></li>` : ''}`).join('')}</ul>` : ''}`;
 }
 
 // ---------- 案件一覧 ----------
@@ -1621,6 +1621,8 @@ async function showFile(b) {
   } catch (x) { $('act-err').textContent = x.message }
   b.disabled = false;
 }
+// 電気代診断は、ログインを引き継ぐため、同じ画面で開く
+function sameSite(url) { try { const u = new URL(url); return u.origin === location.origin && /\/shindan\.html$/.test(u.pathname) } catch { return false } }
 // LINEの中の画面ではGoogleにログインできないため、外のブラウザーで開く
 function outside(url) {
   if (window.liff?.isInClient()) liff.openWindow({ url, external: true }); else window.open(url, '_blank', 'noopener');

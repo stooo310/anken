@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>電気代診断</title>
+<style>
+:root{--ink:#1d2b28;--sub:#5d6f6a;--line:#d5dfdc;--main:#0b6b5b;--warn:#9a3412}
+*{box-sizing:border-box}
+body{margin:0;background:#f5f8f7;color:var(--ink);font:16px/1.6 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:1000px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:8px 0}h2{font-size:17px;margin:0 0 8px}
+p{margin:8px 0}.sub{color:var(--sub);font-size:14px}.err{color:var(--warn)}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+button,.file{font:inherit;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--main);background:#fff;color:var(--main);cursor:pointer;display:inline-block}
+button.main,.file{background:var(--main);color:#fff}button.red{border-color:var(--warn);color:var(--warn)}button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,.file:focus-within{outline:3px solid #7cc4b6;outline-offset:2px}
+.file input{position:absolute;width:1px;height:1px;opacity:0}
+label.pick{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-right:16px}
+.two{display:grid;gap:14px}@media(min-width:760px){.two{grid-template-columns:1fr 1fr}}
+.look{width:100%;max-height:70vh;object-fit:contain;background:#eef2f1;border-radius:8px}iframe.look{height:60vh;border:0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cols label{font-size:13px;color:var(--sub);min-width:0}
+.cols input{font:inherit;width:100%;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;color:var(--ink)}
+.row{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.mihon{background:#fff3cd;border:1px solid #e0b93f;padding:8px 14px;text-align:center;font-weight:700}
+</style>
+</head>
+<body>
+<main id="main"><p id="wait">電気代診断を開いています。</p></main>
+<script>
+// 電気代診断を開くページ。診断の中身も単価も、ここには入れない。ログインを確かめてから、会社のドライブに置いた診断ツールを受け取って表示する
+// 全体を { } で包む：受け取った診断ツールが同じ名前（$ や CONFIG など）を使っても、ぶつからないようにする
+{
+const CONFIG = {
+  API_BASE: 'https://script.google.com/macros/s/AKfycby-uPXHBL8ef-f6WQ4djn8ylWEOHUceuPFuKA5kMo0JrgvYmK9wW9fJ-nzvMd9y9KnTiA/exec'   // 公開するときに、release/koukai-shindan.sh がポータルの画面から引き継ぐ
+};
+// 接続部品：診断ツールは window.shindanMado だけを呼ぶ。ログインと通信、写真を小さくすること、HEICの変換は、この中でする
+// 受け取ったHTMLの先頭に、この関数をそのまま入れるので、外の変数は使わない
+const buhin = function (API, settei) {
+  'use strict';
+  const SIDE = 2600, MAX = 8 * 1024 * 1024, JPEG_MAX = 3 * 1024 * 1024, DO = 3, HOME = 'portal.html';
+  const no = (code, message) => ({ ok: false, code, message });
+  const token = () => { try { return localStorage.getItem('portal_token') || '' } catch { return '' } };
+  async function call(act, params) {
+    let r;
+    try {
+      if (window.madoFake) return await window.madoFake(act, params);
+      const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'portalYomitoriMado', token: token(), act, ...params }) });
+      r = await res.json();
+    } catch { return no('error', '通信できませんでした。電波のよい所で、もう一度試してください') }
+    if (r.auth) { bar(); return no('login', 'ログインの期限が切れました') }
+    return r.ok ? r : no(r.code || 'error', r.message || r.error || 'うまくいきませんでした');
+  }
+  // ログインが切れたとき。すぐに移ると入力した数字が消えるので、押したときだけ移る
+  function bar() {
+    if (document.getElementById('mado-login')) return;
+    const d = document.createElement('div'), b = document.createElement('button');
+    d.id = 'mado-login'; d.setAttribute('role', 'alert');
+    d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#fff3cd;color:#1d2b28;border-top:2px solid #e0b93f;padding:12px 16px;font:16px/1.6 sans-serif';
+    d.textContent = 'ログインの期限が切れました。ログインし直すと、この画面で入れた数字は消えます。';
+    b.textContent = 'ログインし直す'; b.type = 'button';
+    b.style.cssText = 'font:inherit;min-height:44px;padding:8px 16px;margin-left:8px;border-radius:10px;border:0;background:#0b6b5b;color:#fff';
+    b.addEventListener('click', () => { location.href = HOME });
+    d.append(b); document.body.append(d);
+  }
+  const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  const isHeic = f => /hei[cf]/i.test(f.type) || /\.hei[cf]$/i.test(f.name);
+  async function decode(blob) {
+    try { return await createImageBitmap(blob) } catch {}
+    const url = URL.createObjectURL(blob), img = new Image();
+    try { img.src = url; await img.decode(); return img } finally { setTimeout(() => URL.revokeObjectURL(url), 0) }
+  }
+  async function toJpeg(blob) {
+    const img = await decode(blob), w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    for (const [side, q] of [[SIDE, .8], [SIDE, .65], [2000, .65], [1600, .6]]) {
+      const k = Math.min(1, side / Math.max(w, h)), c = document.createElement('canvas');
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      const out = await new Promise(ok => c.toBlob(ok, 'image/jpeg', q));
+      if (out && out.size <= JPEG_MAX) return out;
+    }
+    throw new Error('大きい');
+  }
+  const base64 = blob => new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => ng(r.error); r.readAsDataURL(blob) });
+  // 1つのファイルを送れる形にする。写真は小さくし、HEICはJPEGに変える。変えられないHEICは、そのまま送ってサーバーで変える
+  async function pack(f, i, gazou) {
+    if (f.size > MAX) throw no('toolarge', f.name + ' は8MBを超えています');
+    const hash = hex(await crypto.subtle.digest('SHA-256', await f.arrayBuffer())), pdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name), heic = isHeic(f);
+    let blob = f, name = f.name;
+    if (!pdf) {
+      let small = null;
+      try { small = await toJpeg(f) } catch {}
+      if (small && (heic || small.size < f.size)) { blob = small; name = name.replace(/\.\w+$/, '') + '.jpg' }
+      if (small && heic) gazou.push({ file: i, jpeg: small });
+    }
+    return { name, mime: pdf ? 'application/pdf' : blob.type || (heic ? 'image/heic' : ''), hash, data: await base64(blob) };
+  }
+  // 同時に送るのは3書類まで。それより多いときは、順番を待つ
+  let live = 0; const wait = [];
+  const turn = () => new Promise(ok => { if (live < DO) { live++; ok() } else wait.push(ok) }), done = () => { const n = wait.shift(); if (n) n(); else live-- };
+  async function yomu(o) {
+    const files = Array.from((o && o.files) || []), gazou = [];
+    if (!files.length) return no('error', 'ファイルを選んでください');
+    await turn();
+    try {
+      const send = [];
+      for (let i = 0; i < files.length; i++) send.push(await pack(files[i], i, gazou));
+      const r = await call('yomu', { keep: o.keep === true, files: send });
+      if (!r.ok) return r;
+      for (const g of r.gazou || []) gazou.push({ file: g.file, jpeg: new Blob([Uint8Array.from(atob(g.data), c => c.charCodeAt(0))], { type: 'image/jpeg' }) });
+      return { ...r, gazou: gazou.sort((a, b) => a.file - b.file) };
+    } catch (e) { return e && e.code && e.message && e.ok === false ? e : no('error', 'ファイルを開けませんでした。もう一度選び直してください') }
+    finally { done() }
+  }
+  window.shindanMado = Object.freeze({
+    settei: Object.freeze(settei),
+    yomu,
+    naosu: o => call('naosu', { docId: o && o.docId, rows: o && o.rows }),
+    kesu: o => call('kesu', { docId: o && o.docId }),
+    modoru: () => { location.href = HOME }
+  });
+};
+const $ = id => document.getElementById(id), DEMO = !CONFIG.API_BASE;
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids); return e };
+const stop = text => { $('main').replaceChildren(el('h1', { textContent: '電気代診断' }), el('p', { textContent: text, role: 'alert' }), el('button', { textContent: 'ポータルに戻る', onclick: () => { location.href = 'portal.html' } })) };
+const start = async () => {
+  if (DEMO) { document.body.prepend(el('div', { className: 'mihon', textContent: '見本（入れた書類は、どこにも送りません）' })); buhin('', { keep: true, okyakusama: false }); return tameshi() }
+  let t = ''; try { t = localStorage.getItem('portal_token') } catch {}
+  if (!t) return location.replace('portal.html');
+  let r;
+  try {
+    const res = await fetch(CONFIG.API_BASE, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'portalYomitoriMado', token: t, act: 'hiraku' }) });
+    r = await res.json();
+  } catch { return stop('通信できませんでした。電波のよい所で、もう一度開いてください。') }
+  if (r.auth) return location.replace('portal.html');
+  if (!r.ok) return stop(r.message || r.error || '開けませんでした。');
+  // 診断ツールを置いたあとも、?otameshi を付けて開くと、読み取りだけを試せる
+  if (r.none || location.search === '?otameshi') { buhin(CONFIG.API_BASE, r.settei); return tameshi() }
+  const js = '<script>(' + buhin + ')(' + JSON.stringify(CONFIG.API_BASE) + ',' + JSON.stringify(r.settei) + ')</' + 'script>';
+  const html = /<head[^>]*>/i.test(r.html) ? r.html.replace(/<head[^>]*>/i, m => m + js) : /^\s*<!doctype[^>]*>/i.test(r.html) ? r.html.replace(/^\s*<!doctype[^>]*>/i, m => m + js) : js + r.html;
+  document.open(); document.write(html); document.close();
+};
+
+// ---- お試し：診断ツールをつなぐ前に、読み取りだけを試す画面 ----
+const COLS = [['month', '料金月'], ['from', '使用期間の始まり'], ['to', '使用期間の終わり'], ['company', '電力会社'], ['plan', 'プラン'], ['size', '契約の大きさ'], ['unit', '単位'], ['kwh', '使用量 kWh'], ['total', '請求額'], ['basic', '基本料金'], ['energy', '電力量料金'], ['fuel', '燃料費調整額'], ['market', '市場価格の調整'], ['levy', '再エネ賦課金'], ['other', '割引や手数料']];
+const tameshi = () => {
+  const M = window.shindanMado, input = el('input', { type: 'file', multiple: true, accept: 'image/*,.heic,.heif,.pdf' }), join = el('input', { type: 'checkbox' }), list = el('div');
+  const keep = [true, false].map(v => el('input', { type: 'radio', name: 'keep', checked: M.settei.keep === v }));
+  $('main').replaceChildren(
+    el('h1', { textContent: '書類の読み取り（お試し）' }),
+    el('p', { className: 'sub', textContent: '電気代診断をつなぐ前に、読み取りだけを試す画面です。' }),
+    el('div', { className: 'card' },
+      el('p', {}, el('label', { className: 'pick' }, keep[0], '蓄積する'), el('label', { className: 'pick' }, keep[1], '今回だけ（残さない）')),
+      el('p', {}, el('label', { className: 'pick' }, join, '選んだ写真を、1つの書類として読む')),
+      el('label', { className: 'file' }, '写真かPDFを選ぶ', input)),
+    list, el('p', {}, el('button', { textContent: 'ポータルに戻る', onclick: M.modoru })));
+  input.addEventListener('change', () => {
+    const files = [...input.files], docs = join.checked ? [files] : files.map(f => [f]);
+    input.value = '';
+    for (const d of docs) { const box = el('div', { className: 'card' }); list.prepend(box); read(M, d, keep[0].checked, box) }
+  });
+};
+const read = async (M, files, kept, box) => {
+  const t = Date.now(), title = files.map(f => f.name).join('、');
+  box.replaceChildren(el('h2', { textContent: title }), el('p', { textContent: '読んでいます。30秒ほどかかります。', role: 'status' }));
+  const r = await M.yomu({ files, keep: kept });
+  if (!r.ok) return box.replaceChildren(el('h2', { textContent: title }), el('p', { className: 'err', textContent: r.message, role: 'alert' }), el('button', { textContent: 'もう一度', onclick: () => read(M, files, kept, box) }));
+  show(M, files, r, box, title, Math.round((Date.now() - t) / 1000));
+};
+const show = (M, files, r, box, title, sec) => {
+  const look = el('div'), side = el('div'), said = el('p', { role: 'status' }), jpeg = i => (r.gazou.find(g => g.file === i) || {}).jpeg;
+  files.forEach((f, i) => {
+    const b = jpeg(i) || f, pdf = /pdf$/i.test(f.type || f.name), url = URL.createObjectURL(b), v = el(pdf ? 'iframe' : 'img', { className: 'look', src: url });
+    if (pdf) v.title = f.name; else { v.alt = f.name; v.onload = () => URL.revokeObjectURL(url) }
+    look.append(v);
+    // 機種やLINEの中では、埋め込みのPDFが出ないことがある。別に開けるかも、ここで試せるようにする
+    if (pdf) look.append(el('p', {}, el('a', { href: url, target: '_blank', textContent: 'PDFを開いて見る' })));
+  });
+  const state = () => [r.kind, r.again ? '前に読んだ結果' : sec + '秒', r.docId ? (r.inCsv ? 'CSVに入る' : 'CSVには入らない') : '残さない'].join('　');
+  const head = el('p', { className: 'sub', textContent: state() }), rows = el('div');
+  const draw = () => {
+    head.textContent = state();
+    rows.replaceChildren(...r.rows.map((x, n) => {
+      const ins = {}, send = async (o, b) => {
+        const row = { rowId: x.rowId, ...o };
+        for (const [k] of COLS) if (ins[k].value !== (x[k] || '')) row[k] = ins[k].value;
+        b.disabled = true; said.textContent = '保存しています。';
+        const a = await M.naosu({ docId: r.docId, rows: [row] });
+        b.disabled = false;
+        if (!a.ok) { said.className = 'err'; said.textContent = a.message; return }
+        said.className = ''; r.rows = a.rows; r.inCsv = a.inCsv; draw();
+        said.textContent = a.rows[n].check === '確認済み' ? 'チェック1回を付けて保存しました。' : a.rows[n].monthCheck ? '保存しました。料金月を、もう一度見てください。' : '保存しました。';
+      };
+      const btn = (text, o, cls) => { const b = el('button', { textContent: text, className: cls || '' }); b.onclick = () => send(o, b); return b };
+      return el('div', { className: 'row' },
+        el('p', { className: 'sub', textContent: (r.rows.length > 1 ? (n + 1) + '行目　' : '') + (x.check === '確認済み' ? 'チェック1回' : 'AI読み取り') + (x.kensan ? '　検算：' + x.kensan : '') }),
+        ...(x.monthCheck ? [el('p', { className: 'err', textContent: '書類の年と月を、もう一度見てください。' })] : []),
+        el('div', { className: 'cols' }, ...COLS.map(([k, l]) => el('label', {}, l, ins[k] = el('input', { value: x[k] || '', disabled: !r.docId })))),
+        ...(r.docId ? [el('div', { className: 'acts' }, btn('合っている', { ok: true }, 'main'), ...(x.monthCheck ? [btn('料金月は書類のとおり', { ok: true, monthOk: true })] : []), btn('直しただけで保存', {}))] : []));
+    }));
+  };
+  draw();
+  const items = r.items.length ? el('details', {}, el('summary', { textContent: '単価や条件 ' + r.items.length + '件' }), el('ul', {}, ...r.items.map(i => el('li', { textContent: [i.target, i.item, i.cond, i.value + (i.unit || '')].filter(Boolean).join('　') })))) : '';
+  side.append(head, ...(r.note ? [el('p', { textContent: r.note })] : []), rows, items, said);
+  if (r.docId) {
+    let sure = false; const b = el('button', { className: 'red', textContent: '完全に消す' });
+    b.onclick = async () => {
+      if (!sure) { sure = true; b.textContent = 'もう一度押すと、画像と数字を消します'; return }
+      b.disabled = true; const a = await M.kesu({ docId: r.docId });
+      if (a.ok) return box.replaceChildren(el('h2', { textContent: title }), el('p', { textContent: a.note || '消しました。' }));
+      b.disabled = false; sure = false; b.textContent = '完全に消す'; said.className = 'err'; said.textContent = a.message;
+    };
+    side.append(el('p', {}, b));
+  }
+  box.replaceChildren(el('h2', { textContent: title }), el('div', { className: 'two' }, look, side));
+};
+// 見本。サーバーには送らない
+if (DEMO) window.madoFake = async (act, p) => {
+  await new Promise(ok => setTimeout(ok, 300));
+  const x = { rowId: '1-a', month: '2026-11', from: '2026-10-02', to: '2026-11-01', company: '見本電力', plan: '見本プラン', size: '40', unit: 'A', kwh: '211', total: '7417', basic: '1247', energy: '5289', fuel: '0', market: '', levy: '881', other: '', kensan: '一致', check: '検算のみ', levyCheck: '合う', monthCheck: false };
+  if (act === 'yomu') return { ok: true, docId: p.keep ? 'demo' : '', kind: '電気明細', rows: [x], items: [], kept: p.keep, keepUntil: '', again: false, inCsv: p.keep, note: '', gazou: [] };
+  if (act === 'naosu') return { ok: true, docId: 'demo', rows: [{ ...x, ...p.rows[0], check: p.rows[0].ok ? '確認済み' : '未確認' }], inCsv: true, note: '' };
+  return { ok: true, note: '' };
+};
+start();
+}
+</script>
+</body>
+</html>
