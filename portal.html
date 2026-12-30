@@ -27,6 +27,7 @@ header button{color:#fff;min-height:44px;padding:0 10px;font-size:14px}
 main{padding:0 max(16px,env(safe-area-inset-right,0px)) calc(96px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 h1{font-size:26px;line-height:1.25;margin:22px 0 14px}
 h2{font-size:18px;margin:28px 0 10px}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.tools a{display:block;background:light-dark(#e3edfc,#1d2f4d);border-radius:14px;padding:14px;color:inherit;text-decoration:none;line-height:1.4}.tools b,.tools small{display:block}.tools b{color:var(--blue)}.tools small{font-size:13px;color:var(--sub)}
 .counts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .counts button{border-radius:14px;padding:14px 16px;min-height:104px}
 .counts b{display:block;font-size:42px;line-height:1.1;font-variant-numeric:tabular-nums}
@@ -99,7 +100,7 @@ dt{color:var(--sub);font-size:14px;padding-top:13px}
 .attach input{position:absolute;opacity:0;width:1px;min-height:0!important;height:1px;padding:0!important}
 .attach:focus-within{outline:3px solid var(--blue)}
 .num{display:flex;align-items:center;gap:10px}.num input{flex:1}.num span{flex:none;min-width:88px;color:var(--sub)}
-.form h2{margin:32px 0 0;padding-top:20px;border-top:1px solid var(--line)}.form summary{min-height:44px;padding-top:10px;color:var(--blue);font-weight:700;cursor:pointer}
+.form h2{margin:32px 0 0;padding-top:20px;border-top:1px solid var(--line)}.form #paste>summary{display:flex;align-items:center;justify-content:center;min-height:52px;padding:0;border:2px dashed var(--line);border-radius:12px;margin-top:12px;list-style:none}.form #paste>summary::-webkit-details-marker{display:none}.form #paste>summary:focus-visible{outline:3px solid var(--blue)}.form summary{min-height:44px;padding-top:10px;color:var(--blue);font-weight:700;cursor:pointer}
 .shot{max-width:100%;border-radius:10px;display:block;margin-top:8px}
 .found{list-style:none;margin:8px 0 0;padding:0;border-radius:12px;background:var(--soft);overflow:hidden}
 .found button{display:block;width:100%;min-height:52px;padding:10px 14px;border-bottom:1px solid var(--line)}
@@ -129,7 +130,7 @@ button:disabled{opacity:.55;cursor:default}
 <body>
 <header class="top"><div class="wrap"><strong>そーだんポータル</strong><button id="reload" hidden>最新にする</button></div></header>
 <p id="demo-top" role="status" style="margin:0;padding:10px 16px;background:#b3261e;color:#fff;font-weight:700;text-align:center;position:sticky;top:0;z-index:20" hidden>見本の画面です。入れたものは残りません</p>
-<main><div class="wrap"><p class="empty" id="old" role="status" style="margin-top:16px;padding:12px 16px" hidden>通信できなかったため、前回の内容を表示しています。</p></div><div class="wrap" id="view"><h1 class="note" style="font-size:16px" role="status">読み込んでいます</h1><div aria-hidden="true"><div class="bone" style="height:52px"></div><div class="bone" style="height:44px"></div><div class="bone" style="height:50px"></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div></div></div></main>
+<main><div class="wrap"><p class="empty" id="old" role="status" style="margin-top:16px;padding:12px 16px" hidden>通信できなかったため、前回の内容を表示しています。</p></div><div class="wrap"><button class="band yellow" id="newer" style="width:100%;margin-top:12px" hidden><span><b>画面が新しくなりました</b></span><span>切り替える</span></button></div><div class="wrap" id="view"><h1 class="note" style="font-size:16px" role="status">読み込んでいます</h1><div aria-hidden="true"><div class="bone" style="height:52px"></div><div class="bone" style="height:44px"></div><div class="bone" style="height:50px"></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div></div></div></main>
 <nav id="nav" hidden aria-label="メニュー"><div class="wrap"><button id="tab-req">依頼<span class="badge" id="badge" hidden></span></button><button id="tab-home">マイページ</button><button id="tab-cases">案件</button></div></nav>
 
 <script>
@@ -268,6 +269,7 @@ function showPortal(r) {
   for (const a of data.anken) a.keys = FIELDS.map(([k, label]) => [fold(a[k]), label, a[k]]);
   const first = $('nav').hidden;
   $('nav').hidden = false; $('reload').hidden = false;
+  newerCheck();
   if (first) return route();
   // 入力中の画面は描き直さない。描き直すときも、見ていた位置を保つ
   const at = document.activeElement, form = view.querySelector('form:not([hidden])');
@@ -361,7 +363,7 @@ const koRow = k => k.kind === 'loan' ? `<li><button data-case="${esc(k.caseId)}"
 function koBlock() {
   if (!data.koushin) return '';
   const near = koLive().filter(k => ['now', 'soon'].includes(koGroup(k)));
-  return `<h2>契約の更新</h2>${near.length ? `<ul class="rows">${near.slice(0, 3).map(k => `<li><button ${k.kind === 'loan' ? `data-case="${esc(k.caseId)}"` : `data-ko-go="${esc(k.id)}"`}><span style="flex:1">${esc(k.shop || k.name)}${koSub(k)}</span>${koGroup(k) === 'now' ? `<span class="tag yellow">${koTag(k)}</span>` : ''}</button></li>`).join('')}</ul>` : '<p class="empty">3か月以内に更新のお客様はいません。</p>'}<p style="text-align:center;margin:4px 0 0"><button class="text" data-ko-go="">すべて見る（${koLive().length}件）</button></p>`;
+  return `<h2>契約の更新</h2>${near.length ? `<ul class="rows">${near.slice(0, 3).map(k => `<li><button ${k.kind === 'loan' ? `data-case="${esc(k.caseId)}"` : `data-ko-go="${esc(k.id)}"`}><span style="flex:1">${esc(k.shop || k.name)}${koSub(k)}</span>${koGroup(k) === 'now' ? `<span class="tag yellow">${koTag(k)}</span>` : ''}</button></li>`).join('')}</ul>` : '<p class="note" style="margin:0">3か月以内に更新のお客様はいません。</p>'}<p style="text-align:center;margin:4px 0 0"><button class="text" data-ko-go="">すべて見る（${koLive().length}件）</button></p>`;
 }
 // 人がまだ見ていないお客様は、元の書類と、見る項目だけを並べる。直すときは同じ場所が入力欄になる
 function koDetail(k) {
@@ -429,6 +431,12 @@ view.addEventListener('click', async e => {
 });
 
 // ---------- マイページ ----------
+// 使う道具。「ポータル設定」の menu の行を、大きなボタンで並べる
+function toolTiles() {
+  if (!data.menu.length) return '';
+  const tile = (url, label, note, same) => `<a href="${esc(url)}"${same ? '' : ' target="_blank" rel="noopener"'}><b>${esc(label)}</b><small>${esc(note)}</small></a>`;
+  return `<h2>使う道具</h2><div class="tools">${data.menu.map(x => { const same = sameSite(x.url); return tile(x.url, x.label, x.description, same) + (same ? tile(x.url + '?otameshi', '書類の読み取り（お試し）', '写真を入れて、読めるかを試す', same) : '') }).join('')}</div>`;
+}
 function home() {
   const m = data.member, list = active();
   const red = list.filter(a => a.level === 'red').length, yel = list.filter(a => a.level === 'yellow').length;
@@ -437,15 +445,15 @@ function home() {
   view.innerHTML = `<h1>${esc(m.name)}さんのマイページ</h1>
   ${DEMO ? '<p class="note">架空のサンプルデータで表示しています。操作した内容は保存されません。</p>' : ''}
   <button class="main" data-new style="margin-top:0">依頼する</button>
-  ${reqBlock('自分がやる依頼', todo(), 'todo', '今やる依頼はありません。')}
+  ${toolTiles()}
+  ${reqBlock('自分がやる依頼', todo(), 'todo')}
   <p id="my-done" class="band" style="margin:10px 0 0"><span>終えた依頼</span><span><b>今月 ${doneIn(0, m.id).length}件</b>　先月 ${doneIn(1, m.id).length}件</span></p>
-  ${reqBlock('自分が出した依頼', sent(), 'sent', '進行中のものはありません。')}
+  ${reqBlock('自分が出した依頼', sent(), 'sent')}
   ${koBlock()}
   <h2>案件の停滞</h2>
   ${m.scope === 'none' ? '' : `<div class="counts"><button class="red" data-stale="red"><b>${red}</b><small>赤の停滞案件</small></button><button class="yellow" data-stale="yellow"><b>${yel}</b><small>黄色の停滞案件</small></button></div>
   <h2>長く止まっている案件</h2>${top.length ? `<ul class="cards">${top.map(a => card(a)).join('')}</ul>` : '<p class="empty">止まっている案件はありません。</p>'}
-  <h2>今日から7日間の工事</h2>${koji.length ? `<ul class="rows">${koji.map(a => `<li><button data-case="${esc(a.id)}"><time>${jp(a.kojiStart)}</time><span>${esc(a.name || a.shop)}<small>${esc([a.kojiTime, a.kojiCo, a.tanto].filter(Boolean).join(' / '))}</small></span></button></li>`).join('')}</ul>` : '<p class="empty">予定されている工事はありません。</p>'}`}
-  ${data.menu.length ? `<h2>メニュー</h2><ul class="rows">${data.menu.map(x => `<li><a href="${esc(x.url)}"${sameSite(x.url) ? '' : ' target="_blank" rel="noopener"'}><span>${esc(x.label)}<small>${esc(x.description)}</small></span></a></li>${sameSite(x.url) ? `<li><a href="${esc(x.url)}?otameshi"><span>書類の読み取り（お試し）<small>写真を入れて、読めるかを試す</small></span></a></li>` : ''}`).join('')}</ul>` : ''}`;
+  <h2>今日から7日間の工事</h2>${koji.length ? `<ul class="rows">${koji.map(a => `<li><button data-case="${esc(a.id)}"><time>${jp(a.kojiStart)}</time><span>${esc(a.name || a.shop)}<small>${esc([a.kojiTime, a.kojiCo, a.tanto].filter(Boolean).join(' / '))}</small></span></button></li>`).join('')}</ul>` : '<p class="empty">予定されている工事はありません。</p>'}`}`;
 }
 
 // ---------- 案件一覧 ----------
@@ -1054,8 +1062,8 @@ const todoRow = r => `<li><button data-req="${esc(r.id)}"><span style="flex:1;mi
 const reqCard = (r, why = '') => `<li><button class="req" data-req="${esc(r.id)}"><span class="tag">${esc(r.status)}</span> ${dueTag(r)} ${why || checkTag(r)}
   <strong>${esc(r.kind)}${r.info ? '：' + esc(r.info.name) : ''}</strong>${r.body || r.values ? `<small>${esc(r.body.slice(0, 60) || [jp(r.values.v.date), r.values.v.time, r.values.v.result, r.values.v.keiyaku, r.values.v.teian, r.values.v.item].filter(Boolean).join(' / '))}</small>` : ''}
   <small>${esc(who(r.fromId))} から ${esc(r.assigneeId ? who(r.assigneeId) : toNames(r) + '（担当は未定）')} へ</small>${closer(r)}</button></li>`;
-const reqBlock = (title, list, tab, none) => `<div class="head"><h2>${title} ${list.length}件</h2>${list.length > 3 ? `<button data-reqtab="${tab}">すべて見る</button>` : ''}</div>
-  ${list.length ? `<ul class="cards">${list.slice(0, 3).map(r => reqCard(r)).join('')}</ul>` : `<p class="empty">${none}</p>`}`;
+const reqBlock = (title, list, tab) => `<div class="head"><h2>${title} ${list.length}件</h2>${list.length > 3 ? `<button data-reqtab="${tab}">すべて見る</button>` : ''}</div>
+  ${list.length ? `<ul class="cards">${list.slice(0, 3).map(r => reqCard(r)).join('')}</ul>` : ''}`;
 function badge() { const n = todo().length; $('badge').textContent = n; $('badge').hidden = !n }
 
 let reqTab = 'sent', reqWho = '', reqQ = '', reqJump = false; // reqJump＝一覧の所まで送って見せる
@@ -1067,14 +1075,19 @@ function reqTabs() {
 // 依頼の窓口。どの種類がどの窓口かは「ポータル設定」の requestWindows で決まる
 const REQ_ICONS = { pin: '<path d="M32 34s-9-9-9-15a9 9 0 0 1 18 0c0 6-9 15-9 15z"/><circle cx="32" cy="19" r="3"/>', calc: '<path d="M23 9h18v25H23zM27 14h10M27 21h2M35 21h2M27 28h2M35 28h2"/>', box: '<path d="m32 9 10 5v13l-10 6-10-6V14zM22 14l10 6 10-6M32 20v13"/>' };
 const winOf = k => k.window?.label || 'そのほか', wins = () => [...new Map(data.kinds.filter(k => k.window).map(k => [k.window.label, k.window])).values()].sort((a, b) => (a.order || 0) - (b.order || 0));
+function resumeBand() {
+  const d = draft?.fixId ? parked : draft || kept();
+  return wrote(d) ? `<button class="band" id="resume" style="width:100%;margin-bottom:12px"><span style="min-width:0"><b class="cut">書きかけ：${esc([d.kind || '依頼', d.values?.name || d.ref?.name].filter(Boolean).join('　'))}</b></span><span style="flex:none">続きを書く</span></button>` : '';
+}
 function reqWindows() {
   const w = wins();
   if (!w.length) return '<h1>依頼</h1><button class="main" data-new style="margin-top:0">依頼する</button>';
-  return `<h1>依頼ホイホイ</h1><div class="slots">${w.map(w => `<button data-win-new="${esc(w.label)}"><svg viewBox="0 0 64 58" aria-hidden="true"><path class="p" d="M17 3h30v42H17z"/><g class="i">${REQ_ICONS[w.icon] || HOI_ICONS.memo}</g><path class="b" d="M4 38h56v20H4z"/></svg><b>${esc(w.label)}</b><small>${esc(w.note)}</small></button>`).join('')}</div>
+  return `<h1>依頼ホイホイ</h1>${resumeBand()}<div class="slots">${w.map(w => `<button data-win-new="${esc(w.label)}"><svg viewBox="0 0 64 58" aria-hidden="true"><path class="p" d="M17 3h30v42H17z"/><g class="i">${REQ_ICONS[w.icon] || HOI_ICONS.memo}</g><path class="b" d="M4 38h56v20H4z"/></svg><b>${esc(w.label)}</b><small>${esc(w.note)}</small></button>`).join('')}</div>
     ${data.kinds.some(k => !k.window) ? '<p style="text-align:center;margin:4px 0 0"><button class="text" data-win-new="そのほか">そのほかの依頼</button></p>' : ''}`;
 }
 // 種類を選ぶボタン。窓口から来たときは、その窓口の種類だけを出す
 function kindPick(now) {
+  if (now && draft.win && data.kinds.filter(k => winOf(k) === draft.win).length === 1) return ''; // 選ぶものがない
   const all = [...wins().map(w => w.label), 'そのほか'], show = draft.win ? [draft.win] : all;
   const btns = l => `<div class="pick">${data.kinds.filter(k => winOf(k) === l).map(k => `<button type="button" data-kind="${esc(k.label)}" aria-pressed="${k.label === now}">${esc(k.label)}</button>`).join('')}</div>`;
   return `<span class="lab">種類を選んでください</span><div id="kinds">${show.filter(l => data.kinds.some(k => winOf(k) === l)).map(l => (show.length > 1 && all.length > 1 ? `<p class="note" style="margin:10px 0 4px">${esc(l)}</p>` : '') + btns(l)).join('')}
@@ -1092,7 +1105,7 @@ function openWindow(win) {
 }
 function reqList() {
   const mine = todo();
-  view.innerHTML = `<h1>やること ${mine.length}件</h1>${mine.length ? `<ul class="rows" id="todo">${mine.slice(0, todoAll ? mine.length : TODO_SHOWN).map(todoRow).join('')}</ul>${mine.length > TODO_SHOWN ? `<p style="text-align:center;margin:4px 0 0"><button class="text" id="todo-more" aria-expanded="${todoAll}">${todoAll ? '閉じる' : `ほか${mine.length - TODO_SHOWN}件を見る`}</button></p>` : ''}` : '<p class="empty">今やる依頼はありません。</p>'}
+  view.innerHTML = `<h1>やること ${mine.length}件</h1>${mine.length ? `<ul class="rows" id="todo">${mine.slice(0, todoAll ? mine.length : TODO_SHOWN).map(todoRow).join('')}</ul>${mine.length > TODO_SHOWN ? `<p style="text-align:center;margin:4px 0 0"><button class="text" id="todo-more" aria-expanded="${todoAll}">${todoAll ? '閉じる' : `ほか${mine.length - TODO_SHOWN}件を見る`}</button></p>` : ''}` : ''}
     ${boss() ? `<button class="band${stuckAll().length ? ' yellow' : ''}" id="to-flow" style="width:100%;margin-top:12px"><span><b>全体の滞り ${stuckAll().length}件</b></span><span>今月の完了 ${doneIn(0).length}件</span></button>` : ''}
     ${reqWindows()}${data.hoihoi ? '<h1>データホイホイ</h1><div id="hoi"></div>' : ''}<h2>依頼の一覧</h2>
     <div class="chips" id="reqtabs" style="scroll-margin-top:80px">${Object.entries(reqTabs()).map(([k, [l, x]]) => `<button data-reqtab="${k}" aria-pressed="${k === reqTab}">${l} ${x.length}</button>`).join('')}</div>
@@ -1103,6 +1116,7 @@ function reqList() {
   // 担当を選んだら、自分の分だけの一覧から「進行中すべて」に移る
   $('req-who').addEventListener('change', e => { reqWho = e.target.value; if (reqWho && ['todo', 'sent'].includes(reqTab)) { reqTab = 'all'; for (const b of $('reqtabs').children) b.setAttribute('aria-pressed', b.dataset.reqtab === reqTab); $('reqtabs').scrollLeft = $('reqtabs').querySelector('[aria-pressed=true]').offsetLeft - 16 } reqDraw() });
   $('todo-more')?.addEventListener('click', () => { todoAll = !todoAll; reqList(); $('todo-more').focus() });
+  $('resume')?.addEventListener('click', () => { unpark(); go('new') });
   $('to-flow')?.addEventListener('click', () => { flowPick = ''; go('flow') });
   reqDraw(); hoiDraw();
 }
@@ -1203,9 +1217,25 @@ async function send(action, params) {
 }
 
 let draft = null;
-// 書きかけは、この画面を閉じるまで残す（ファイルは残せない）
-const keep = () => { if (draft?.fixId) return; try { draft ? sessionStorage.setItem('portal_draft', JSON.stringify({ ...draft, files: [] })) : sessionStorage.removeItem('portal_draft') } catch {} };
-const kept = () => { try { return JSON.parse(sessionStorage.getItem('portal_draft')) } catch { return null } };
+// 書きかけは、LINEを閉じても1日残す（金額とファイルは残さない）。ほかの人がログインしたときは出さない
+// 画面を開いているあいだの分は sessionStorage にそのまま、閉じたあとの分は金額を抜いて localStorage に残す（スマホに金額を残さない決まり）
+const noYen = s => String(s ?? '').replace(/[¥￥]\s*[\d０-９][\d０-９,，.．]*|[\d０-９][\d０-９,，.．]*\s*(?:[千万億]\s*円?|円)/g, '（金額）');
+const keep = () => {
+  if (draft?.fixId) return;
+  try { draft ? sessionStorage.setItem('portal_draft', JSON.stringify({ ...draft, files: [], by: data.member.id, at: Date.now() })) : sessionStorage.removeItem('portal_draft') } catch {}
+  if (!draft) return store.del('portal_draft');
+  const yens = (data.kinds.find(k => k.label === draft.kind)?.fields || []).filter(f => f.unit === '円').map(f => f.key), clean = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => !yens.includes(k)).map(([k, x]) => [k, noYen(x)]));
+  store.set('portal_draft', JSON.stringify({ ...draft, files: [], old: undefined, noFile: undefined, body: noYen(draft.body), values: clean(draft.values), filled: clean(draft.filled), by: data.member.id, at: Date.now() }));
+};
+const kept = () => {
+  const mine = d => d && d.by === data.member.id && Date.now() - d.at < 86400000;
+  try { const d = JSON.parse(sessionStorage.getItem('portal_draft')); if (mine(d)) return d } catch {}
+  try { const d = JSON.parse(store.get('portal_draft')); if (mine(d)) return { ...d, old: wrote(d) } } catch {}
+  store.del('portal_draft'); return null;
+};
+// 種類を選んだだけのものは、書きかけに数えない
+const wrote = d => !!d && (!!d.ref || !!d.body || !!d.due || Object.entries(d.values || {}).some(([k, x]) => k !== 'tanto' && x));
+const oldNote = () => draft.old ? '<p class="box" id="old-draft">前に書きかけた内容です。金額と写真は入れ直してください。<br><button type="button" class="text" id="fresh">消して新しく書く</button></p>' : '';
 const newDraft = ref => ({ kind: '', to: [], body: '', due: '', ref: ref || null, files: [], values: {}, filled: {}, clientKey: crypto.randomUUID?.() || String(Date.now()) + Math.random() });
 const refOf = a => ({ type: 'anken', id: a.id, name: a.name || a.shop, sub: [a.status, a.tanto, a.kojiAddr || a.addr].filter(Boolean).join(' / ') });
 
@@ -1215,11 +1245,11 @@ function compose() {
   if (kind?.fields) return report(kind);
   const teams = [...new Set(data.people.map(p => p.team))];
   view.innerHTML = `<button class="back" data-goreq>依頼の一覧へ戻る</button><h1 style="margin-top:4px">${esc(draft.kind || draft.win || '依頼する')}</h1><form class="form" id="form">
-    ${kindPick(draft.kind)}
+    ${oldNote()}${kindPick(draft.kind)}
     <div${kind || draft.ref ? '' : ' hidden'}><label for="ref-q">どの案件・訪問先ですか（任意）</label><div id="ref"></div></div>
     <div${kind ? '' : ' hidden'}>
-    <span class="lab">誰に</span><div class="pick" id="tos">${teams.map(t => `<button type="button" data-to="t:${esc(t)}">${esc(t)}の全員</button>`).join('')}${data.people.filter(p => p.id !== data.member.id).map(p => `<button type="button" data-to="m:${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div>
-    <p class="note">複数の人に送ったときは、最初に引き受けた人が担当になります。</p>
+    <details${kind?.to && draft.to.join() === 't:' + kind.to ? '' : ' open'}><summary id="to-now"></summary><div class="pick" id="tos">${teams.map(t => `<button type="button" data-to="t:${esc(t)}">${esc(t)}の全員</button>`).join('')}${data.people.filter(p => p.id !== data.member.id).map(p => `<button type="button" data-to="m:${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div>
+    <p class="note">複数の人に送ったときは、最初に引き受けた人が担当になります。</p></details>
     <label for="body">伝えること</label><textarea id="body" maxlength="2000"></textarea>
     <label for="due">いつまでに（任意）</label><input type="date" id="due" min="${today()}">
     <div id="files"></div>
@@ -1231,7 +1261,8 @@ function compose() {
   $('body').value = draft.body; $('due').value = draft.due;
   $('body').addEventListener('input', e => draft.body = e.target.value);
   $('due').addEventListener('input', e => draft.due = e.target.value);
-  $('kinds').addEventListener('click', e => {
+  $('fresh')?.addEventListener('click', () => $('discard').click());
+  $('kinds')?.addEventListener('click', e => {
     if (e.target.dataset.allkinds !== undefined) { draft.win = ''; keep(); return compose() }
     const k = data.kinds.find(k => k.label === e.target.dataset.kind);
     if (!k) return;
@@ -1249,8 +1280,9 @@ function compose() {
   marks(); refBox();
 }
 function marks() {
-  for (const b of $('kinds').querySelectorAll('[data-kind]')) b.setAttribute('aria-pressed', b.dataset.kind === draft.kind);
+  for (const b of view.querySelectorAll('#kinds [data-kind]')) b.setAttribute('aria-pressed', b.dataset.kind === draft.kind);
   for (const b of $('tos').children) b.setAttribute('aria-pressed', draft.to.includes(b.dataset.to));
+  $('to-now').textContent = `届く人：${toNames(draft) || '選んでください'}`;
   $('body').placeholder = data.kinds.find(k => k.label === draft.kind)?.hint || '';
 }
 // 案件と訪問先を探す欄。選ぶと onPick が動く。free＝登録がない相手の名前だけを付けられる
@@ -1326,14 +1358,18 @@ function report(kind) {
     return box || `<input id="${id}" data-in="${f.key}" type="${f.type === 'tel' ? 'tel' : 'text'}" autocomplete="off" maxlength="200" value="${esc(val)}">`;
   };
   const teams = [...new Set(data.people.map(p => p.team))], contract = fields.some(f => f.key === 'keiyaku');
+  // 任意の項目が多い依頼では、備考のほかの任意の項目を1つにまとめ、押すと開く
+  const rest = fields.filter(f => !f.required && f.type !== 'long'), more = rest.length >= 8 ? rest : [], main = fields.filter(f => !more.includes(f));
+  const row = f => {
+    const buttons = ['choice', 'pick', 'multi'].includes(f.type), l = `${esc(f.label)}<span class="opt note">（任意）</span>`;
+    return `<div data-wrap="${esc(f.key)}">${buttons ? `<span class="lab">${l}</span>` : `<label for="f-${esc(f.key)}">${l}</label>`}${input(f)}</div>`;
+  };
   view.innerHTML = `<button class="back" data-goreq>依頼の一覧へ戻る</button><h1 style="margin-top:4px">${esc(kind.label)}${fix ? 'を直す' : ''}</h1><form class="form" id="form" novalidate>
-    ${fix ? '' : `${kindPick(kind.label)}
+    ${fix ? '' : `${oldNote()}${kindPick(kind.label)}
     <label for="ref-q">お客様を探す</label><div id="ref"></div><p class="err" id="ref-err" role="alert" style="margin:0"></p>
     <details id="paste"${fields.some(f => f.key === 'time') && !v.name ? ' open' : ''}><summary>LINEやメモの文を貼り付ける</summary><textarea id="paste-text" aria-label="貼り付ける文"></textarea><button type="button" class="main" id="paste-go" style="margin-top:8px">下の欄に入れる</button></details><p class="note" id="paste-note" role="status"></p>`}
-    ${[...new Set(fields.map(f => f.group))].map(g => `${g ? `<h2>${esc(g)}</h2>` : ''}${fields.filter(f => f.group === g).map(f => {
-      const buttons = ['choice', 'pick', 'multi'].includes(f.type), l = `${esc(f.label)}<span class="opt note">（任意）</span>`;
-      return `<div data-wrap="${esc(f.key)}">${buttons ? `<span class="lab">${l}</span>` : `<label for="f-${esc(f.key)}">${l}</label>`}${input(f)}</div>`;
-    }).join('')}`).join('')}
+    ${[...new Set(main.map(f => f.group))].map(g => `${g ? `<h2>${esc(g)}</h2>` : ''}${main.filter(f => f.group === g).map(row).join('')}`).join('')}
+    ${more.length ? `<details id="more"${draft.more || fix ? ' open' : ''}><summary><span id="more-n"></span><small class="note" style="display:block;font-weight:400;padding-left:18px">${more.map(f => esc(plainLabel(f))).join('、')}</small></summary>${more.map(row).join('')}</details>` : ''}
     ${fix ? '' : `<h2>${contract ? '契約書・写真' : '写真'}</h2><div id="files"></div>
     <details${kind.to ? '' : ' open'}><summary id="to-now"></summary><div class="pick" id="tos">${teams.map(t => `<button type="button" data-to="t:${esc(t)}">${esc(t)}の全員</button>`).join('')}${data.people.filter(p => p.id !== data.member.id).map(p => `<button type="button" data-to="m:${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div></details>`}
     <p class="err" id="form-err" role="alert"></p><button class="main" id="submit">${fix ? 'この内容に直す' : esc(kind.label) + 'を送る'}</button>
@@ -1347,6 +1383,7 @@ function report(kind) {
       for (const b of w.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', on.includes(b.dataset.v));
       if (f.type === 'number') $('echo-' + f.key).textContent = (/^[\d,.]+$/.test(val.normalize('NFKC')) && f.unit !== 'kW' && answer(f, val.normalize('NFKC').replace(/,/g, ''))) || f.unit;
     }
+    if (more.length) { const n = more.filter(f => v[f.key]).length; $('more-n').textContent = `あれば入れる項目（${more.length}）${n ? `　入力済み ${n}` : ''}` }
     if (!fix) {
       $('to-now').textContent = `届く人：${toNames(draft) || '選んでください'}`;
       for (const b of $('tos').children) b.setAttribute('aria-pressed', draft.to.includes(b.dataset.to));
@@ -1369,10 +1406,12 @@ function report(kind) {
     if (d.to) { draft.to = draft.to.includes(d.to) ? draft.to.filter(x => x !== d.to) : [...draft.to, d.to]; sync() }
   });
   $('form').addEventListener('submit', e => reportSend(e, kind));
+  $('more')?.addEventListener('toggle', () => { draft.more = $('more').open; keep() });
   sync();
   if (fix) return;
   filePicker($('files'), draft.files, contract ? '契約書・写真を付ける' : '写真・ファイルを付ける');
-  $('kinds').addEventListener('click', e => {
+  $('fresh')?.addEventListener('click', () => $('discard').click());
+  $('kinds')?.addEventListener('click', e => {
     if (e.target.dataset.allkinds !== undefined) { draft.win = ''; return redraw() }
     const k = data.kinds.find(k => k.label === e.target.dataset.kind); if (!k || k === kind) return;
     if (draft.to.join() === 't:' + kind.to) draft.to = k.to ? ['t:' + k.to] : [];
@@ -1382,7 +1421,7 @@ function report(kind) {
   $('paste-go').addEventListener('click', () => {
     const r = readReport($('paste-text').value, fields);
     if (!r.count) return void ($('paste-note').textContent = '読み取れる内容がありませんでした。');
-    Object.assign(v, r.values); redraw(); link(r.values.tel);
+    Object.assign(v, r.values); if (more.some(f => r.values[f.key])) draft.more = true; redraw(); link(r.values.tel);
     $('paste-note').textContent = `${r.count}項目を入れました。` + (r.moved.length ? `選択肢にない${r.moved.join('、')}は備考に入れています。` : '');
   });
   const fill = async x => {
@@ -1503,11 +1542,16 @@ async function reportSend(e, kind) {
     // 契約書の小さな字が読めるよう、大きめに残す
     try { await upload(r.id, draft.files, 3200) } catch (x) { warn = `報告は送れましたが、付けられなかった写真があります（${x.message}）。下の「コメント」から付け直してください。` }
     draft = null; keep(); reqTab = 'sent';
-    history.replaceState(null, '', '#req-' + r.id); route();
+    history.replaceState(null, '', '#req-' + r.id); route(); sentNote(r.id);
     if (warn) $('act-err').textContent = warn;
   } catch (x) { err.textContent = x.message + '。入力した内容は残っています。'; b.disabled = false; b.textContent = label }
 }
 
+// 送った直後だけ、だれに届いたかを出す
+function sentNote(id) {
+  const r = data.requests.find(r => r.id === id), h = view.querySelector('h1');
+  if (r && h) h.insertAdjacentHTML('afterend', `<p class="box" id="sent-note" role="status"><b>送りました。</b>${OPEN.includes(r.status) ? `${esc(toNames(r))}の「やること」に入っています。` : ''}</p>`);
+}
 async function submit(e) {
   e.preventDefault();
   const err = $('form-err'), b = $('submit');
@@ -1515,12 +1559,12 @@ async function submit(e) {
   if (err.textContent) return;
   b.disabled = true; b.textContent = '送っています';
   try {
-    const { ref, files, values, filled, win, ...d } = draft;
+    const { ref, files, values, filled, win, more, old, by, at, ...d } = draft;
     const r = await send('portalRequestCreate', { ...d, refType: ref?.type || '', refId: ref?.id || '' });
     let warn = '';
     try { await upload(r.id, files) } catch (x) { warn = `依頼は送れましたが、添付できなかったファイルがあります（${x.message}）。下の「コメント」から付け直してください。` }
     draft = null; keep(); reqTab = 'sent';
-    history.replaceState(null, '', '#req-' + r.id); route();
+    history.replaceState(null, '', '#req-' + r.id); route(); sentNote(r.id);
     if (warn) $('act-err').textContent = warn;
   } catch (x) { err.textContent = x.message + '。入力した内容は残っています。'; b.disabled = false; b.textContent = 'もう一度送る' }
 }
@@ -1538,7 +1582,7 @@ function reqDetail(r) {
   const next = open && worker && r.kind === '訪問依頼' ? ['訪問結果', '結果を報告する'] : from && r.kind === '訪問結果' && r.values?.v.result === '受注' ? ['受注報告', '受注報告を書く'] : null;
   const acts = [
     next && data.kinds.some(k => k.label === next[0] && k.fields) && ['次へ', next[1], 1],
-    open && worker && (!r.assigneeId || (r.assigneeId === data.member.id && r.status === '未着手')) && ['引き受け', '引き受けて開始する', 1],
+    open && worker && (!r.assigneeId || (r.assigneeId === data.member.id && r.status === '未着手')) && ['引き受け', '引き受けて開始する', !from || toMe(r)],
     open && canTake(r) && ['巻き取り', '巻き取る', 1],
     open && (worker || from) && ['完了', '完了にする', r.status !== '未着手'],
     open && (from || admin) && r.assigneeId !== data.member.id && ['催促', '催促する'],
@@ -1658,7 +1702,21 @@ view.addEventListener('click', e => {
 $('tab-home').addEventListener('click', () => go('home'));
 $('tab-req').addEventListener('click', () => { reqTab = 'sent'; reqWho = ''; todoAll = false; go('req') });
 $('tab-cases').addEventListener('click', () => { listScroll = 0; go('cases') });
+// 公開された画面が、今開いているものより新しいか。公開の場所は古い画面を10分ほど残すので、残っていない方に聞く
+async function newer() {
+  if (DEMO) return false;
+  try {
+    const at = Date.parse((await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })).headers.get('last-modified'));
+    return at > Date.parse(document.lastModified) + 1000;
+  } catch { return false }
+}
+let newerAt = 0;
+async function newerCheck() { if (Date.now() - newerAt < 600000) return; newerAt = Date.now(); $('newer').hidden = !await newer() }
+async function newerGo() { try { await fetch(location.pathname, { cache: 'reload' }) } catch {} location.reload() }
+$('newer').addEventListener('click', newerGo);
 $('reload').addEventListener('click', async e => {
+  // 書いている途中でなければ、「最新にする」で画面も新しい版にする
+  if (!view.querySelector('form:not([hidden])') && await newer()) return newerGo();
   busy(true);
   try { if (DEMO) { demoStart(); showPortal(demoData()) } else if (!await boot()) await signIn() } catch (x) { fail(x) }
   busy(false);
@@ -1666,7 +1724,9 @@ $('reload').addEventListener('click', async e => {
 addEventListener('hashchange', route);
 // 画面に戻ってきたとき、1分以上たっていれば依頼だけ新しくする（入力中の画面は描き直さない）
 document.addEventListener('visibilitychange', async () => {
-  if (DEMO || !data || document.hidden || Date.now() - loadedAt < 60000) return;
+  if (DEMO || !data || document.hidden) return;
+  newerCheck();
+  if (Date.now() - loadedAt < 60000) return;
   try { await send('portalRequests', {}); if (['', 'home', 'req'].includes(location.hash.slice(1))) route() } catch (x) { console.error(x) }
 });
 
