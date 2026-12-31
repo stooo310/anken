@@ -182,7 +182,9 @@ const start = async () => {
   hiraku(r);
 };
 // 受け取った診断ツールを開く
-const hiraku = r => {
+const hiraku = async r => {
+  // このページを読み終わる前に書き込むと、置きかわらずに下へ足され、「開いています」の文とこのページの見た目の指定が残る。読み終わるのを待つ
+  if (document.readyState !== 'complete') await new Promise(ok => addEventListener('load', () => setTimeout(ok), { once: true }));
   const js = '<script>(' + buhin + ')(' + JSON.stringify(CONFIG.API_BASE) + ',' + JSON.stringify(r.settei) + ')</' + 'script>';
   const html = /<head[^>]*>/i.test(r.html) ? r.html.replace(/<head[^>]*>/i, m => m + js) : /^\s*<!doctype[^>]*>/i.test(r.html) ? r.html.replace(/^\s*<!doctype[^>]*>/i, m => m + js) : js + r.html;
   document.open(); document.write(html); document.close();
