@@ -163,7 +163,7 @@ const tameshi = () => {
 };
 const read = async (M, files, kept, box) => {
   const t = Date.now(), title = files.map(f => f.name).join('、');
-  box.replaceChildren(el('h2', { textContent: title }), el('p', { textContent: '読んでいます。30秒ほどかかります。', role: 'status' }));
+  box.replaceChildren(el('h2', { textContent: title }), el('p', { textContent: files.some(f => /\.hei[cf]$/i.test(f.name)) ? '読んでいます。iPhoneの写真（HEIC）は、パソコンだと1分半ほどかかることがあります。' : '読んでいます。30秒から1分ほどかかります。', role: 'status' }));
   const r = await M.yomu({ files, keep: kept });
   if (!r.ok) return box.replaceChildren(el('h2', { textContent: title }), el('p', { className: 'err', textContent: r.message, role: 'alert' }), el('button', { textContent: 'もう一度', onclick: () => read(M, files, kept, box) }));
   show(M, files, r, box, title, Math.round((Date.now() - t) / 1000));
@@ -172,12 +172,14 @@ const show = (M, files, r, box, title, sec) => {
   const look = el('div'), side = el('div'), said = el('p', { role: 'status' }), jpeg = i => (r.gazou.find(g => g.file === i) || {}).jpeg;
   files.forEach((f, i) => {
     const b = jpeg(i) || f, pdf = /pdf$/i.test(f.type || f.name), url = URL.createObjectURL(b), v = el(pdf ? 'iframe' : 'img', { className: 'look', src: url });
-    if (pdf) v.title = f.name; else { v.alt = f.name; v.onload = () => URL.revokeObjectURL(url) }
+    if (pdf) v.title = f.name; else { v.alt = f.name; v.onload = () => URL.revokeObjectURL(url); v.onerror = () => v.replaceWith(el('p', { className: 'sub', textContent: f.name + ' は読み取れていますが、この画面では写真を出せません。元の写真と見比べてください。' })) }
     look.append(v);
     // 機種やLINEの中では、埋め込みのPDFが出ないことがある。別に開けるかも、ここで試せるようにする
     if (pdf) look.append(el('p', {}, el('a', { href: url, target: '_blank', textContent: 'PDFを開いて見る' })));
   });
   const state = () => [r.kind, r.again ? '前に読んだ結果' : sec + '秒', r.docId ? (r.inCsv ? 'CSVに入る' : 'CSVには入らない') : '残さない'].join('　');
+  // どこに時間がかかったか。遅いときに、画面の写真だけで分かるようにする
+  const laps = r.jikan ? [['henkan', '写真の変換'], ['oku', '保管'], ['moji', '文字の確認'], ['ai', 'AI'], ['hozon', '保存']].filter(([k]) => r.jikan[k]).map(([k, l]) => l + r.jikan[k] + '秒').join('、') : '';
   const head = el('p', { className: 'sub', textContent: state() }), rows = el('div');
   const draw = () => {
     head.textContent = state();
@@ -190,19 +192,22 @@ const show = (M, files, r, box, title, sec) => {
         b.disabled = false;
         if (!a.ok) { said.className = 'err'; said.textContent = a.message; return }
         said.className = ''; r.rows = a.rows; r.inCsv = a.inCsv; draw();
-        said.textContent = a.rows[n].check === '確認済み' ? 'チェック1回を付けて保存しました。' : a.rows[n].monthCheck ? '保存しました。料金月を、もう一度見てください。' : '保存しました。';
+        said.textContent = a.rows[n].check === '確認済み' ? 'チェック1回を付けて保存しました。' : a.rows[n].monthCheck ? '保存しました。料金月を、もう一度見てください。' : '直した数字を保存しました。見比べ終わったら「合っている」を押してください。';
       };
       const btn = (text, o, cls) => { const b = el('button', { textContent: text, className: cls || '' }); b.onclick = () => send(o, b); return b };
       return el('div', { className: 'row' },
-        el('p', { className: 'sub', textContent: (r.rows.length > 1 ? (n + 1) + '行目　' : '') + (x.check === '確認済み' ? 'チェック1回' : 'AI読み取り') + (x.kensan ? '　検算：' + x.kensan : '') }),
+        el('p', { className: 'sub', textContent: (r.rows.length > 1 ? (n + 1) + '行目　' : '') + (x.check === '確認済み' ? 'チェック1回' : 'AI読み取り') + (x.kensan ? '　検算：' + (x.kensan === '一致' ? '合う' : x.kensan) : '') }),
+        ...(x.fuelIn === '含む' ? [el('p', { className: 'sub', textContent: '燃料費調整額は、電力量料金にもう入っているので、検算では足していません。' })] : []),
         ...(x.monthCheck ? [el('p', { className: 'err', textContent: '書類の年と月を、もう一度見てください。' })] : []),
         el('div', { className: 'cols' }, ...COLS.map(([k, l]) => el('label', {}, l, ins[k] = el('input', { value: x[k] || '', disabled: !r.docId })))),
-        ...(r.docId ? [el('div', { className: 'acts' }, btn('合っている', { ok: true }, 'main'), ...(x.monthCheck ? [btn('料金月は書類のとおり', { ok: true, monthOk: true })] : []), btn('直しただけで保存', {}))] : []));
+        ...(r.docId ? [el('div', { className: 'acts' }, btn('合っている', { ok: true }, 'main'), ...(x.monthCheck ? [btn('料金月は書類のとおり', { ok: true, monthOk: true })] : []), btn('途中で保存', {})),
+          el('p', { className: 'sub', textContent: '「合っている」：書類と見比べ終わったら押します。直した数字も一緒に保存し、チェック1回が付きます。' }),
+          el('p', { className: 'sub', textContent: '「途中で保存」：直した数字だけを残します。まだ見比べ終わっていないときに使います。' })] : []));
     }));
   };
   draw();
   const items = r.items.length ? el('details', {}, el('summary', { textContent: '単価や条件 ' + r.items.length + '件' }), el('ul', {}, ...r.items.map(i => el('li', { textContent: [i.target, i.item, i.cond, i.value + (i.unit || '')].filter(Boolean).join('　') })))) : '';
-  side.append(head, ...(r.note ? [el('p', { textContent: r.note })] : []), rows, items, said);
+  side.append(head, ...(laps ? [el('p', { className: 'sub', textContent: 'かかった時間：' + laps })] : []), ...(r.note ? [el('p', { textContent: r.note })] : []), rows, items, said);
   if (r.docId) {
     let sure = false; const b = el('button', { className: 'red', textContent: '完全に消す' });
     b.onclick = async () => {
