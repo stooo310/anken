@@ -511,7 +511,7 @@ function madoSaki() {
 function toolTiles() {
   if (!data.menu.length) return '';
   const tile = (url, label, note, same) => `<a href="${esc(url)}"${same ? '' : ' target="_blank" rel="noopener"'}><b>${esc(label)}</b><small>${esc(note)}</small></a>`;
-  return `<h2>使う道具</h2><div class="tools">${data.menu.map(x => { const same = sameSite(x.url); return tile(x.url, x.label, x.description, same) + (same ? tile(x.url + '?otameshi', '書類の読み取り（お試し）', '写真を入れて、読めるかを試す', same) : '') }).join('')}</div>`;
+  return `<h2>使う道具</h2><div class="tools">${data.menu.map(x => tile(x.url, x.label, x.description, sameSite(x.url))).join('')}</div>`;
 }
 function home() {
   const m = data.member, list = active();
