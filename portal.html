@@ -208,10 +208,11 @@ async function start() {
   // 前回の内容があれば先に出す。なければ、お客様の情報が入っていない枠（メニューと依頼の種類）だけを出す。LINEの準備と最新データの読み込みは裏で同時に進める
   const last = store.get('portal_token') && lastRead() || shellRead();
   if (last) { showPortal(last); busy(true) }
+  madoSaki();
   liffReady = loadScript('https://static.line-scdn.net/liff/edge/2/sdk.js').then(() => liff.init({ liffId: CONFIG.LIFF_ID }));
   liffSettled = Promise.race([liffReady.catch(console.error), new Promise(ok => setTimeout(ok, 4000))]).then(() => { liffDone = true; if (pend != null) { const h = pend; pend = null; if (location.hash !== '#' + h) { quiet = true; location.hash = h } } });
   try {
-    if (store.get('portal_token') && await boot()) { renew(); return }
+    if (store.get('portal_token') && await boot()) { madoSaki(); renew(); return }
     await signIn();
   } catch (e) {
     keepOld(e);
@@ -251,7 +252,7 @@ function lastRead() {
   store.del('portal_last');
   return null;
 }
-function signedOut() { for (const k of ['portal_token', 'portal_last', 'portal_waku']) store.del(k) }
+function signedOut() { madoDel(); for (const k of ['portal_token', 'portal_last', 'portal_waku']) store.del(k) }
 // 枠の控え。メニュー、社員の名前、依頼の種類、データの窓口だけ。お客様の情報は入れない。使えなくなった人のものは消す
 function shellSave(r) {
   const { member, menu, people, kinds, cyzenAt, hoihoi: h } = r;
@@ -493,6 +494,20 @@ view.addEventListener('click', async e => {
 
 // ---------- マイページ ----------
 // 使う道具。「ポータル設定」の menu の行を、大きなボタンで並べる
+// 電気代診断は、押してから受け取ると待つので、使える人だけ、ポータルを開いたときに裏で受け取っておく
+// 置くのはこの画面を開いている間だけ（sessionStorage。LINEの画面を閉じると消える）。shindan.html が使う
+const MADO_MIN = 30;
+let madoWait = null, madoGo = false;
+const madoUrl = () => data?.menu?.find(x => sameSite(x.url))?.url;
+function madoDel() { try { sessionStorage.removeItem('mado_saki') } catch {} }
+function madoSaki() {
+  const url = !DEMO && store.get('portal_token') && madoUrl();
+  if (!url || madoWait) return;
+  try { if (Date.now() - JSON.parse(sessionStorage.getItem('mado_saki')).at < MADO_MIN * 60000) return } catch {}
+  const token = store.get('portal_token');
+  fetch(url).catch(() => {});
+  madoWait = api('portalYomitoriMado', { token, act: 'hiraku' }).then(r => { if (r.ok && store.get('portal_token')) sessionStorage.setItem('mado_saki', JSON.stringify({ at: Date.now(), r })) }).catch(e => console.warn('先に受け取れませんでした', e)).finally(() => { madoWait = null });
+}
 function toolTiles() {
   if (!data.menu.length) return '';
   const tile = (url, label, note, same) => `<a href="${esc(url)}"${same ? '' : ' target="_blank" rel="noopener"'}><b>${esc(label)}</b><small>${esc(note)}</small></a>`;
@@ -1734,6 +1749,15 @@ function outside(url) {
   if (window.liff?.isInClient()) liff.openWindow({ url, external: true }); else window.open(url, '_blank', 'noopener');
 }
 document.addEventListener('click', e => {
+  // 受け取っている途中で押したときは、移ると最初からになる。終わるのを待ってから移る
+  const m = e.target.closest('.tools a');
+  if (m && madoWait && m.href === madoUrl() && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    e.preventDefault();
+    if (madoGo) return;
+    madoGo = true; const s = m.querySelector('small'), old = s.textContent; s.textContent = '開いています'; s.setAttribute('role', 'status');
+    Promise.race([madoWait, new Promise(ok => setTimeout(ok, 8000))]).then(() => { madoGo = false; s.textContent = old; location.href = m.href });
+    return;
+  }
   const a = e.target.closest('a[target=_blank]');
   if (a && window.liff?.isInClient()) { e.preventDefault(); outside(a.href) }
 });
@@ -1778,6 +1802,7 @@ async function newerCheck() { if (Date.now() - newerAt < 600000) return; newerAt
 async function newerGo() { try { await fetch(location.pathname, { cache: 'reload' }) } catch {} location.reload() }
 $('newer').addEventListener('click', newerGo);
 $('reload').addEventListener('click', async e => {
+  madoDel(); madoSaki();
   // 書いている途中でなければ、「最新にする」で画面も新しい版にする
   if (!view.querySelector('form:not([hidden])') && await newer()) return newerGo();
   busy(true);
@@ -1788,6 +1813,7 @@ addEventListener('hashchange', () => { if (quiet) quiet = false; else route() })
 // 画面に戻ってきたとき、1分以上たっていれば依頼だけ新しくする（入力中の画面は描き直さない）
 document.addEventListener('visibilitychange', async () => {
   if (DEMO || !data || document.hidden) return;
+  madoSaki();
   newerCheck();
   if (Date.now() - loadedAt < 60000) return;
   try { await send('portalRequests', {}); if (['', 'home', 'req'].includes(here())) route() } catch (x) { console.error(x) }
