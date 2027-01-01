@@ -101,6 +101,11 @@ dt{color:var(--sub);font-size:14px;padding-top:13px}
 .attach:focus-within{outline:3px solid var(--blue)}
 .num{display:flex;align-items:center;gap:10px}.num input{flex:1}.num span{flex:none;min-width:88px;color:var(--sub)}
 .form h2{margin:32px 0 0;padding-top:20px;border-top:1px solid var(--line)}.form #paste>summary{display:flex;align-items:center;justify-content:center;min-height:52px;padding:0;border:2px dashed var(--line);border-radius:12px;margin-top:12px;list-style:none}.form #paste>summary::-webkit-details-marker{display:none}.form #paste>summary:focus-visible{outline:3px solid var(--blue)}.form summary{min-height:44px;padding-top:10px;color:var(--blue);font-weight:700;cursor:pointer}
+.ap-box{max-width:640px;scroll-margin-top:60px}.ap-box h2+.ap{margin-top:8px}.form.ap-box h2{border:0;padding-top:0}
+.ap{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--line)}.ap li{border-bottom:1px solid var(--line)}
+.ap button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 8px;border-radius:8px}.ap small,.ap b,.ap em{display:block;overflow-wrap:anywhere}.ap small{font-size:14px;color:var(--sub)}.ap b{font-size:18px}.ap em{font-style:normal}.ap .ap-note{color:var(--ink)}
+.ap i{flex:none;font-style:normal;font-weight:700;color:var(--blue)}.ap .now{background:light-dark(#e3edfc,#1d2f4d)}.ap [aria-pressed=true]{opacity:.62}.ap-site{display:grid;gap:8px}.ap-site button{min-height:52px;padding:8px 14px;border-radius:12px;background:var(--soft);overflow-wrap:anywhere}.ap-site small{display:block;font-size:14px;color:inherit}.ap-site [aria-pressed=true]{background:var(--blue);color:var(--on);font-weight:700}.ap-left{position:sticky;top:0;z-index:1;background:var(--bg);margin:8px 0 0;padding:10px 0;font-weight:700}
+.ap-ph{display:flex;gap:8px;overflow-x:auto;margin-top:6px}.ap-ph button{flex:none;max-width:220px;min-height:44px;padding:6px 14px;border-radius:22px;background:var(--soft);color:var(--blue);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shot{max-width:100%;border-radius:10px;display:block;margin-top:8px}
 .found{list-style:none;margin:8px 0 0;padding:0;border-radius:12px;background:var(--soft);overflow:hidden}
 .found button{display:block;width:100%;min-height:52px;padding:10px 14px;border-bottom:1px solid var(--line)}
@@ -1418,13 +1423,28 @@ const answer = (f, v) => f.type === 'date' ? jp(v) : f.type !== 'number' ? v : f
 let parked = null; // 送った報告を直すあいだ、書きかけの依頼をよけておく
 function unpark() { if (draft?.fixId) { draft = parked; parked = null } }
 
+// 同じ場所か。都道府県のあるなし、丁目・番地の書き方、建物名のあるなしは、違いとみなさない
+function samePlace(a, b) {
+  const n = s => String(s || '').normalize('NFKC').replace(/\s/g, '').replace(/^〒?\d{3}-?\d{4}/, '').replace(/^(北海道|東京都|京都府|大阪府|.{2,3}県)/, '').replace(/[一二三四五六七八九](?=丁目)/g, c => '一二三四五六七八九'.indexOf(c) + 1).replace(/番地の?|丁目|番|号(?!室)/g, '-').replace(/(\d)[‐−–—―ー](?=\d)/g, '$1-').replace(/-+/g, '-').replace(/-(?!\d)/g, '').toLowerCase();
+  const [x, y] = [n(a), n(b)].sort((p, q) => p.length - q.length);
+  return !!x && (x === y || (/\d$/.test(x) && y.startsWith(x) && /^[^\d-]/.test(y.slice(x.length))));
+}
+// 工事する場所の選び方。住所は最初から出しておき、合っている方を1回押す。答えの残し方（basho、setchi）は変えない
+function sitePick(f, v) {
+  const spot = draft.spot || '', two = spot && v.addr && !samePlace(spot, v.addr), on = v.basho === f.options[0] ? 'addr' : v.basho ? (two && v.setchi === spot ? 'spot' : 'other') : '';
+  const b = (k, small, l) => `<button type="button" data-site-to="${k}" data-f="basho" data-v="${esc(f.options[k === 'addr' ? 0 : 1])}" aria-pressed="${on === k}">${small ? `<small>${small}</small>` : ''}${esc(l)}</button>`;
+  return `${v.addr ? `<p class="note" style="margin:0 0 6px">${two ? 'cyzenの訪問先と、上の住所が違います。工事する方を押してください。' : on ? '' : '合っていれば、1回押してください。'}</p>` : ''}<div class="ap-site">${v.addr ? b('addr', two || !spot ? '上の住所' : '上の住所（cyzenの訪問先と同じ）', v.addr) : ''}${two ? b('spot', 'cyzenの訪問先', spot) : ''}${b('other', '', 'ほかの場所')}</div>`;
+}
+
 function report(kind) {
   const fields = kind.fields, v = draft.values ||= {}, fix = draft.fixId; draft.filled ||= {};
   if (!fix) {
     if (!draft.to.length && kind.to) draft.to = ['t:' + kind.to];
     const me = fields.find(f => f.key === 'tanto'); if (me && v.tanto === undefined) v.tanto = data.member.name;
   }
+  const site = fields.some(f => f.key === 'setchi') && fields.find(f => f.key === 'basho');
   const input = f => {
+    if (f === site) return '<div id="f-basho" role="group" aria-label="工事する場所"></div>';
     const id = 'f-' + f.key, val = v[f.key] || '';
     if (f.type === 'long') return `<textarea id="${id}" data-in="${f.key}" maxlength="2000">${esc(val)}</textarea>`;
     if (f.type === 'staff') return `<select id="${id}" data-in="${f.key}"><option value="">選んでください</option>${[...new Set([...data.people.map(p => p.name), val].filter(Boolean))].map(n => `<option${n === val ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
@@ -1439,7 +1459,7 @@ function report(kind) {
   const rest = fields.filter(f => !f.required && f.type !== 'long'), more = rest.length >= 8 ? rest : [], main = fields.filter(f => !more.includes(f));
   const row = f => {
     const buttons = ['choice', 'pick', 'multi'].includes(f.type), l = `${esc(f.label)}<span class="opt note">（任意）</span>`;
-    return `<div data-wrap="${esc(f.key)}">${buttons ? `<span class="lab">${l}</span>` : `<label for="f-${esc(f.key)}">${l}</label>`}${input(f)}</div>`;
+    return `<div data-wrap="${esc(f.key)}">${buttons ? `<span class="lab">${l}</span>` : `<label for="f-${esc(f.key)}">${l}</label>`}${input(f)}${f.key === 'basho' ? '<p class="note" id="basho-note" hidden>申込書の真ん中「商品設置場所」にも、工事する場所を書いてもらってください。個人のお客様は、お店の住所と同じでも必要です。</p>' : ''}</div>`;
   };
   view.innerHTML = `<button class="back" data-goreq>依頼の一覧へ戻る</button><h1 style="margin-top:4px">${esc(kind.label)}${fix ? 'を直す' : ''}</h1><form class="form" id="form" novalidate>
     ${fix ? '' : `${oldNote()}${kindPick(kind.label)}
@@ -1453,6 +1473,10 @@ function report(kind) {
     ${fix ? '' : '<p style="text-align:center"><button type="button" class="text" id="discard">書いた内容を消す</button></p>'}</form>`;
 
   const sync = () => {
+    if (site) {
+      // 「上の住所」と答えたあとで上の住所が変わったら、もう一度押してもらう
+      if (v.basho === site.options[0]) { if (draft.okAddr === undefined) draft.okAddr = v.addr || ''; else if (draft.okAddr !== (v.addr || '')) { v.basho = ''; draft.okAddr = undefined } } else draft.okAddr = undefined;
+    }
     for (const f of fields) {
       const w = view.querySelector(`[data-wrap="${CSS.escape(f.key)}"]`), val = v[f.key] || '';
       w.hidden = !fieldShown(f, v); w.querySelector('.opt').hidden = fieldNeed(f, v);
@@ -1460,6 +1484,9 @@ function report(kind) {
       for (const b of w.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', on.includes(b.dataset.v));
       if (f.type === 'number') $('echo-' + f.key).textContent = (/^[\d,.]+$/.test(val.normalize('NFKC')) && f.unit !== 'kW' && answer(f, val.normalize('NFKC').replace(/,/g, ''))) || f.unit;
     }
+    if ($('basho-note')) $('basho-note').hidden = v.keiyaku !== 'ローン';
+    if (site) $('f-basho').innerHTML = sitePick(site, v);
+    if (site && draft.spot && v.setchi === draft.spot) view.querySelector('[data-wrap=setchi]').hidden = true; // 選んだ住所がすぐ上に出ている
     if (more.length) { const n = more.filter(f => v[f.key]).length; $('more-n').textContent = `あれば入れる項目（${more.length}）${n ? `　入力済み ${n}` : ''}` }
     if (!fix) {
       $('to-now').textContent = `届く人：${toNames(draft) || '選んでください'}`;
@@ -1473,7 +1500,13 @@ function report(kind) {
     v[k] = e.target.value; sync();
   });
   $('form').addEventListener('click', e => {
-    const d = e.target.dataset;
+    const d = e.target.dataset, to = e.target.closest('[data-site-to]')?.dataset.siteTo;
+    if (to) {
+      if (to !== 'other' || v.setchi === draft.spot) v.setchi = to === 'spot' ? draft.spot : '';
+      v.basho = site.options[to === 'addr' ? 0 : 1]; draft.okAddr = undefined; $('f-setchi').value = v.setchi; sync();
+      if (to === 'other') $('f-setchi').focus(); else view.querySelector(`[data-site-to=${to}]`).focus({ preventScroll: true });
+      return;
+    }
     if (d.f) {
       const f = fields.find(f => f.key === d.f), now = picks(v[d.f]);
       v[d.f] = f.type === 'multi' ? f.options.filter(o => (o === d.v) !== now.includes(o)).join('・') : v[d.f] === d.v ? '' : d.v;
@@ -1508,6 +1541,7 @@ function report(kind) {
       const s = x.type === 'free' ? { name: x.name } : a ? { name: a.name || a.shop, rep: a.rep, tel: a.tel, addr: a.addr } : (await send('portalJuchuSpot', { id: x.id })).spot;
       // 自分で書いた欄は残し、空の欄と、前に選んだ相手から入った欄だけを入れ替える
       for (const k of ['name', 'rep', 'tel', 'addr']) if (!v[k] || v[k] === draft.filled[k]) v[k] = draft.filled[k] = String(s[k] || '');
+      draft.spot = x.type === 'cyzen' ? String(s.addr || '') : '';
       draft.ref = x; draft.filledId = x.id; redraw();
     } catch (e) { if ($('ref-err')) $('ref-err').textContent = e.message }
   };
@@ -1636,7 +1670,7 @@ async function submit(e) {
   if (err.textContent) return;
   b.disabled = true; b.textContent = '送っています';
   try {
-    const { ref, files, values, filled, win, more, old, by, at, ...d } = draft;
+    const { ref, files, values, filled, win, more, old, by, at, spot, okAddr, ...d } = draft;
     const r = await send('portalRequestCreate', { ...d, refType: ref?.type || '', refId: ref?.id || '' });
     let warn = '';
     try { await upload(r.id, files) } catch (x) { warn = `依頼は送れましたが、添付できなかったファイルがあります（${x.message}）。下の「コメント」から付け直してください。` }
@@ -1651,6 +1685,141 @@ function orderText(v) {
   const to = v.dest === '工事する場所' ? [v.name && v.name + ' 様', v.addr, v.tel].filter(Boolean).join('\n') : v.dest === '工事店' ? v.destAddr : '弊社';
   return `お世話になっております。\n下記の発注をお願いします。\n\n【品名・数量】\n${v.lines}\n\n【希望納期】\n${jp(v.date)}\n\n【届け先】\n${to}\n\n納期が決まりましたら、ご連絡をお願いします。`;
 }
+
+// ---------- アプラスの申請に入れる順に並べる（契約がローンの受注報告） ----------
+// 並びは、アプラスの入力画面の順（2027-01-01の写真と確認画面）。確認画面の見出しに抜けがないかは test/aplus.test.js が見る
+const splitName = s => { const p = String(s || '').trim().split(/[\s　]+/); return p.length === 2 ? p : null };
+function splitTel(s) {
+  const t = String(s || '').normalize('NFKC').replace(/[‐－−–—―ー]/g, '-').trim(), h = t.replace(/[()]/g, '-').split('-').filter(Boolean), d = t.replace(/\D/g, '');
+  if (h.length === 3 && h.every(x => /^\d+$/.test(x))) return h;
+  // ハイフンがない固定電話は、市外局番の長さが決められないので分けない
+  const m = /^(0[5789]0)(\d{4})(\d{4})$/.exec(d) || /^(0[36])(\d{4})(\d{4})$/.exec(d) || /^(0120)(\d{3})(\d{3})$/.exec(d);
+  return m ? m.slice(1) : null;
+}
+const CITY_ODD = '佐波郡玉村町|[余高]市郡[^\\d]{1,4}?[町村]|四日市市|廿日市市|野々市市|市川市|市原市|町田市|大町市|十日町市|村上市|村山市|東村山市|武蔵村山市|羽村市|大村市|田村市|郡山市|大和郡山市|郡上市|蒲郡市|小郡市';
+const CITY_KU = '札幌|仙台|さいたま|千葉|横浜|川崎|相模原|新潟|静岡|浜松|名古屋|京都|大阪|堺|神戸|岡山|広島|北九州|福岡|熊本';
+function splitAddr(s) {
+  const t = String(s || '').normalize('NFKC').replace(/^〒?\d{3}-?\d{4}\s*/, '').replace(/[‐−–—―]/g, '-').trim();
+  const m = new RegExp(`^(東京都|北海道|京都府|大阪府|[^\\d]{2,3}県)?\\s*((?:${CITY_KU})市[^\\d市]{1,5}?区|${CITY_ODD}|[^\\d市区]{1,5}?郡[^\\d]{1,6}?[町村]|[^\\d]{1,6}?[市区]|[^\\d]{1,5}?[町村])\\s*(.*)$`).exec(t);
+  const r = m && /^(\D*?(?:\d+丁目|[一二三四五六七八九十]+丁目)|\D*)\s*(\d[\d\-番地号の\s]*)?(.*)$/.exec(m[3]);
+  return r && r[2] ? { pref: m[1] || '', city: (m[1] || '') + m[2], town: r[1].trim(), ban: r[2].trim(), bldg: r[3].trim() } : null;
+}
+// 漢字の欄は全角、カナの欄は半角で入れる。法人格と名前の間には必ずスペースを入れる（入力画面の決まり）
+const zen = s => String(s || '').replace(/[!-~]/g, c => String.fromCharCode(c.charCodeAt(0) + 0xfee0)).replace(/ /g, '　');
+const KAKU = '株式会社|有限会社|合同会社|合資会社|合名会社|(?:一般|公益)?(?:社団|財団)法人|(?:特定|社会)?医療法人(?:社団|財団)?|社会福祉法人|学校法人|宗教法人|特定非営利活動法人';
+function corpName(s) { return String(s || '').normalize('NFKC').trim().replace(/\(株\)/g, '株式会社').replace(/\(有\)/g, '有限会社').replace(/\(同\)/g, '合同会社').replace(new RegExp(`^(${KAKU})\\s*(?=\\S)`), '$1 ').replace(new RegExp(`(\\S)\\s*(${KAKU})$`), '$1 $2') }
+// 番地のカナの欄。数字だけの番地なら「2-3」の形にできる
+function banKana(s) { const t = s.replace(/番地の?|番|号|の/g, '-').replace(/\s/g, '').replace(/-+/g, '-').replace(/-$/, ''); return /^[\d-]+$/.test(t) ? t : '' };
+// 行は [見出し, 値, ひとこと, 種類]。種類：pick＝画面で選ぶ、look＝見くらべる、なし＝コピーする
+// q＝先に確かめたこと { site：工事する場所, same：申込住所と同じか, gua：保証人の人数 }
+function aplusRows(v, hojin, q) {
+  const n = splitName(v.rep), t = splitTel(v.tel), staff = splitName(v.tanto);
+  const num = s => String(s || '').replace(/,/g, '');
+  const GUA = '代表者が保証人のとき。違う人なら、申込書を見て入れる';
+  const name = (h, note) => [...n ? [[h + ' 姓（漢字）', zen(n[0]), note], [h + ' 名（漢字）', zen(n[1])]] : [[h + '（漢字）', zen(v.rep), v.rep ? '姓と名に分けて入れる' : '']], [h + ' 姓・名（カナ）', '', '半角カナ']];
+  const tel = (h, note) => t ? t.map((x, i) => [`${h}（${i + 1}つ目）`, x, i ? '' : note]) : [[h, v.tel, v.tel ? '3つに分けて入れる' : '']];
+  const addr = (h, s, a = splitAddr(s)) => !s ? [[h[0] + '郵便番号', '', 'ハイフンなし。「住所検索」を押すと、町名までの漢字とカナが入る'], [h[1] + '（都道府県から建物名まで、漢字とカナ）']] : [[h[0] + '郵便番号', '', 'ハイフンなし。「住所検索」を押すと、町名までの漢字とカナが入る'], ...a ? [
+    [h[1] + '（都道府県・市区町村名）', zen(a.city), '「住所検索」で入ったものと同じかを確かめる', 'look'], [h[1] + '（市区町村名）（カナ）', '', '「住所検索」で入る', 'look'],
+    [h[1] + '（町名・丁目）', zen(a.town), /^\d+-\d+-\d/.test(a.ban) ? '番地の最初の数字が「丁目」かを確かめる' : ''], [h[1] + '（町名・丁目）（カナ）', '', '「住所検索」で入る。丁目があれば、半角で足す', 'look'],
+    [h[1] + '（番地以降）', zen(a.ban)], [h[1] + '（番地以降）（カナ）', banKana(a.ban), banKana(a.ban) ? '' : '半角'],
+    ...a.bldg ? [[h[1] + '（ビル・建物名・部屋番号）', zen(a.bldg)], [h[1] + '（ビル・建物名・部屋番号）（カナ）', '', '半角カナ']] : []
+  ] : [[h[1], zen(s), '市区町村・町名・番地に分けて入れる'], [h[1] + '（カナ）', '', '半角カナ。市区町村・町名・番地に分けて入れる']]];
+  const place = q.same ? [['設置場所', '申込住所と同じ', hojin ? '' : '自宅で工事するときだけ。お店や工場なら、上の答えを直す', 'pick']] : [['設置場所', '申込住所と別の場所（営業所）', '', 'pick'], ['設置場所（住所）', zen(q.site)]];
+  // 法人の申込住所は本社。工事する場所と違うのに、受注報告の住所が工事する場所なら、本社の住所は受注報告にない
+  const honsha = q.same ? q.site : q.site === v.addr ? '' : v.addr;
+  const family = [['居住年月', '', '年とヶ月。1年未満なら年は0'], ['住居費用負担（住宅ローン、家賃等）', '', '無／有', 'pick'], ['家族構成', '', '別に生計を立てている子どもは含めない', 'pick'], ['世帯主との同居', '', '同居（本人含む）／別居。世帯主が本人なら同居', 'pick'], ['生計を共にする家族人数', '', '本人も入れた人数', 'pick']];
+  const income = [['お勤め先からの収入/税込年収（万円）'], ['不動産賃料収入・その他収入・その他収入名称', '', 'あるときだけ。合計は自動で出る'], ['雇用形態', '', '', 'pick'], ['勤続年数', '', '年とヶ月'], ['業種', '', '', 'pick'], ['職種', '', '', 'pick']];
+  const guarantor = k => { const w = ['一人目', '二人目'][k]; return [
+      [`連帯保証人予定者（${w}）について`, [['同意取得方法', '', '本人入力／加盟店代行（WEB同意）', 'pick'], ...(k || !hojin ? [['氏名（漢字）'], ['氏名（カナ）', '', '半角カナ']] : name('氏名', GUA)), ['性別', '', '', 'pick'], ['生年月日（西暦）'], ['携帯電話番号・ご自宅電話番号', '', '3つに分けて入れる'], ['メールアドレス', '', '任意'], ['自宅の郵便番号と住所', '', '漢字とカナ。申込者と同じ住所なら「申込者と同じ」に印。違えば郵便番号から「住所検索」'], ['お住まい', '', '', 'pick'], ...family, ['契約者との関係', '', k || !hojin ? '代表者でなければ、続柄などに直す' : 'はじめは「その他」「代表取締役」。違えば直す', 'look']]],
+      [`連帯保証人（${w}）の勤務先・身分証`, [['職業', '', '選ぶと、雇用形態から下の欄が出る', 'pick'], ...income, k || !hojin ? ['勤務先（漢字）'] : ['勤務先（漢字）', zen(corpName(v.name)), GUA], ['勤務先（カナ）', '', '半角カナ'], ...(k || !hojin ? [['勤務先電話番号', '', '3つに分けて入れる']] : tel('勤務先電話番号', GUA)), ['勤務先電話番号（内線）', '', '任意'], ['従業員数', '', '', 'pick'], ['所属部署', '', '任意'], ['運転免許証又は運転経歴証明書の有無・身分証明書２', '', '店頭で確認したときは必ず入れる'], ['国籍', '', 'はじめは「日本」', 'pick']]]
+  ] };
+  return [
+    ['商品選択', [['申込日', '', 'はじめから今日の日付が入っている', 'pick'], ['申込種類', '店頭申込', '', 'pick'], ['商品名称', 'ビジネスクレジット', '', 'pick'], ['返済種類', '通常分割', '', 'pick'], ['売買契約日', '', '申込書の「ご契約日」。申込日と同じなら印を付ける']]],
+    ['申込情報', [['申込段階', '本申込', '', 'pick'], ['販売方法', '店舗販売', '', 'pick'], ['申込顧客種類', hojin ? '法人' : '個人', '', 'pick'], ['連帯保証人種類', ['なし', '一人', '二人'][q.gua], '', 'pick'], ...staff ? [['担当者氏名 姓', zen(staff[0])], ['担当者氏名 名', zen(staff[1])]] : [['担当者氏名', zen(v.tanto), '姓と名に分けて入れる']], ['社員番号・注文番号・加盟店使用情報', '', '任意。使うときだけ']]],
+    ['商品情報', [['販売条件となっている商品・役務・権利の有無', '', 'はじめは「無」', 'pick'], ['商品の引渡し時期等'], ['商品', '業務用機器', '', 'pick'], ['種類・型式・製造者名', '', `申込書の「商品名」「型式」。受注報告の提案内容：${v.teian || 'なし'}`], ['購入商品', '', '「新規購入」「代替購入」「継続延長」のどれかを書く'], ['税込金額（円）', num(v.price)], ['数量', '', '半角数字'], ...place]],
+    ['ご返済内容について', [['支払方法', '', 'はじめは「口座振替」', 'pick'], ['残債・申込金（頭金）', '', 'なければ0のまま'], ['お支払回数', num(v.period), '', 'pick'], ['お支払期間（From）', '', '支払いが始まる月。引渡しの月か、そのあと', 'pick'], ['ボーナス併用払い', '', '法人と自営業の方は「利用しない」だけ', 'pick'], ['「試算する」のあと：第１回目（金額）', '', '申込書の「第1回目」と同じかを確かめる', 'look'], ['「試算する」のあと：第２回目以降（金額）', num(v.monthly), '受注報告の月額。画面の金額と同じかを確かめる', 'look']]],
+    ...hojin ? [
+      ['お申込み法人について', [['法人名（漢字）', zen(corpName(v.name)), '登記の名前と同じかを確かめる'], ['法人名（カナ）', '', '半角カナ。「株式会社」などは入れない'], ...name('代表者名'), ['役職'], ...addr(['', '住所'], honsha), ...tel('電話番号'), ['メールアドレス・創業年月日・法人設立年月日・資本金（万円）', '', '任意'], ['法人申込者の業種', '', '', 'pick'], ['法人申込者の従業員数', '', '', 'pick'], ['売上（万円）'], ['明細書送付先住所', '', '本社所在地／連帯保証人自宅', 'pick']]]
+    ] : [
+      ['お申込みご本人について', [['同意取得方法', '', '本人入力／加盟店代行（WEB同意）', 'pick'], ...name('ご本人様氏名', '申込のあとは直せない。本人確認の書類と同じ字かを確かめる'), ['性別', '', '', 'pick'], ['生年月日（西暦）', '', '申込のあとは直せない'], ['携帯電話番号・ご自宅電話番号', '', 'どちらか1つは必ず入れる'], ['メールアドレス', '', '任意'], ['自宅の郵便番号と住所', '', '漢字とカナ。郵便番号から「住所検索」'], ['お住まい', '', '', 'pick'], ...family]],
+      ['勤務先情報', [['職業', '', '', 'pick'], ...income, ['勤務先名（漢字）', zen(corpName(v.name))], ['勤務先名（カナ）', '', '半角カナ'], ['所属部署', '', '任意'], ['従業員数', '', '', 'pick'], ...tel('勤務先の電話番号'), ['電話番号（内線）', '', '任意'], ...addr(['勤務先の', '勤務先住所'], v.addr)]],
+      ['世帯主・身分証・連絡先', [['世帯主', '', '生計を維持する主な方。住民票の世帯主ではない', 'pick'], ['運転免許証又は運転経歴証明書の有無・身分証明書２・身分証明書３', '', '店頭で確認したときは必ず入れる'], ['連絡先', '', '一人住まいか単身赴任の方だけ。実家／その他', 'pick'], ['申込者の明細書送付先住所', '', '勤務先送付／お客様ご自宅', 'pick']]],
+      ['ご案内', [['本カードの申込について', '', 'カードの案内。お客様に聞いて「希望する」「希望しない」を選ぶ', 'pick']]]
+    ],
+    ...[...Array(q.gua).keys()].flatMap(guarantor),
+    ['顧客確認情報', [['確認種別・確認希望', '', '確認の電話の希望があれば選ぶ', 'pick'], ['上記希望日時に架電して連絡が取れなかった場合', '', '', 'pick']]]
+  ];
+}
+const aplusKeep = {}; // 確かめたことと、どこまで入れたか。開いているあいだだけ覚える
+function aplusOpen(r, form, run) {
+  const v = r.values.v, st = aplusKeep[r.id] ||= { hojin: /株式会社|有限会社|合同会社|合資会社|合名会社|法人|組合|[(（][株有同][)）]|[㈱㈲]/.test(v.name || ''), gua: null, pick: v.setchi ? 'setchi' : v.basho && v.addr ? 'addr' : '', other: '', same: null, done: new Set() };
+  const gua = () => st.gua ?? (st.hojin ? 1 : 0), site = () => st.pick === 'addr' ? v.addr : st.pick === 'setchi' ? v.setchi : st.other.trim();
+  const b = (k, x, on, l) => `<button type="button" data-${k}="${x}" aria-pressed="${on}">${l}</button>`, pick = (id, l, h) => `<div class="pick" id="${id}" role="group" aria-label="${l}">${h}</div>`;
+  const files = (r.log || []).filter(l => l.fileId), photos = files.length ? `<div class="ap-ph" role="group" aria-label="付いている写真・ファイルを別の画面で開く">${files.map((l, i) => `<button type="button" data-photo="${esc(l.fileId)}">${i + 1}. ${esc(l.note || '写真')}</button>`).join('')}</div>` : '';
+  const draw = () => {
+    const ok = st.pick && site() && st.same !== null, home = st.hojin ? '本社所在地' : '代表者の自宅';
+    form.innerHTML = `<h2 style="margin-top:12px">アプラスに入れる</h2>${pick('ap-type', '申込の種類', b('hojin', 1, st.hojin, '法人') + b('hojin', '', !st.hojin, '個人'))}
+      <span class="lab">写真・ファイル（別の画面で開く）</span>${photos || '<p class="note" style="margin:0">付いていません。<button type="button" class="text" id="ap-noph">申込書の写真を営業に頼む</button></p>'}
+      <h2>先に、設置先を確かめる</h2><p style="margin:8px 0 0">申込書の真ん中「商品設置場所」と、営業の文も見てください。空欄でも「申込者と同じ」とは限りません。</p>
+      <span class="lab">工事する場所はどこですか</span>${v.basho ? '<p class="note" style="margin:0 0 6px">営業が確かめた場所を選んであります。違えば選び直してください。</p>' : ''}<div class="ap-site" role="group" aria-label="工事する場所">${v.setchi ? b('site', 'setchi', st.pick === 'setchi', `<small>営業が書いた工事する場所</small>${esc(v.setchi)}`) : ''}${b('site', 'addr', st.pick === 'addr', `<small>受注報告の住所</small>${esc(v.addr)}`)}${b('site', 'other', st.pick === 'other', 'ほかの場所')}</div>
+      ${st.pick === 'other' ? `<label for="ap-other">工事する場所の住所</label><input id="ap-other" maxlength="200" value="${esc(st.other)}">` : ''}
+      <span class="lab">その場所は、申込書の${home}と同じですか</span>${pick('ap-same', '申込住所と同じか', b('same', 1, st.same === true, '同じ') + b('same', '', st.same === false, '違う'))}
+      ${st.hojin ? '' : '<p class="note" style="margin:6px 0 0">個人は、自宅の住所で申し込みます。お店や工場なら「違う」です。</p>'}
+      <p style="margin:8px 0 0"><button type="button" class="text" id="ap-ask">分からないので、営業に聞く</button></p>
+      <span class="lab">保証人</span>${pick('ap-gua', '保証人の人数', ['なし', '1人', '2人'].map((l, k) => b('gua', k, gua() === k, l)).join(''))}<p class="note" style="margin:6px 0 0">支払いが終わる時に80歳を超えるなら、家族などの保証人がいるかを確かめます。</p>
+      <div id="ap-list"${ok ? '' : ' hidden'}></div>${ok ? '' : '<p class="box" id="ap-stop">工事する場所の2つに答えると、入れる項目が出ます。</p>'}`;
+    if (ok) list();
+    form.onclick = e => {
+      const d = e.target.closest('button')?.dataset; if (!d) return;
+      if (d.photo) return void outside('https://drive.google.com/file/d/' + encodeURIComponent(d.photo) + '/view');
+      if (d.hojin !== undefined) { st.hojin = !!d.hojin; st.same = null } // 申込住所の意味が変わるので、聞き直す
+      else if (d.site) { st.pick = d.site; st.same = null }
+      else if (d.same !== undefined) { if (!st.pick || !site()) return void ($('act-err').textContent = '先に、工事する場所を選んでください'); st.same = !!d.same }
+      else if (d.gua) st.gua = +d.gua;
+      else return;
+      $('act-err').textContent = ''; if (d.gua === undefined) for (const k of st.done) if (/住所|郵便番号|設置場所/.test(k)) st.done.delete(k);
+      const y = scrollY; draw(); scrollTo(0, y); if (d.site === 'other') $('ap-other').focus();
+    };
+    $('ap-other')?.addEventListener('input', e => { st.other = e.target.value; if (st.same !== null) { st.same = null; for (const k of st.done) if (/住所|郵便番号|設置場所/.test(k)) st.done.delete(k); $('ap-list').hidden = true; for (const x of $('ap-same').children) x.setAttribute('aria-pressed', false) } });
+    if ($('ap-noph')) $('ap-noph').onclick = () => run({ act: 'コメント', note: 'アプラスの申請に使うので、申込書の写真を付けてください。' });
+    $('ap-ask').onclick = () => run({ act: 'コメント', note: 'アプラスの申請の前に教えてください。工事する場所はどこですか？ 申込書の「商品設置場所」と、申込書の住所と同じ場所かも教えてください。' });
+  };
+  const list = () => {
+    const done = st.done, groups = aplusRows(v, st.hojin, { site: site(), same: st.same, gua: gua() }), all = groups.flatMap(([g, rows]) => rows.map(q => [...q.concat('', '', '').slice(0, 4), g + '|' + q[0]])), box = $('ap-list'); let i = 0;
+    box.innerHTML = `<div class="ap-left"><p id="ap-left" role="status" style="margin:0"></p>${photos}</div>${groups.map(([g, rows]) => `<h2>${g}</h2><ul class="ap">${rows.map(([h, x, note, kind]) => `<li><button type="button" data-ap="${i++}" aria-pressed="false"><span><small>${esc(h)}</small>${x ? `<b>${esc(x)}</b>${kind === 'pick' ? '<small class="ap-note">を選ぶ</small>' : ''}` : `<em>${kind === 'look' ? '画面の内容を確かめる' : kind ? '画面で選ぶ' : '申込書を見て入れる'}</em>`}${note ? `<small class="ap-note">${esc(note)}</small>` : ''}</span><i></i></button></li>`).join('')}</ul>`).join('')}
+      <button type="button" class="main" id="ap-end">「申請した」と記録する</button>`;
+    // 選ぶ・見くらべる行と、受注報告にない行は、コピーせずに印だけ付ける
+    const copy = q => q[1] && !q[3], left = () => all.filter(q => !done.has(q[4])).length;
+    const mark = () => {
+      let next = true;
+      for (const b of box.querySelectorAll('[data-ap]')) {
+        const q = all[+b.dataset.ap], on = done.has(q[4]), now = !on && next; if (now) next = false;
+        b.setAttribute('aria-pressed', on); b.classList.toggle('now', now);
+        b.querySelector('i').textContent = on ? '済み' : copy(q) ? 'コピー' : '入れたら押す';
+      }
+      $('ap-left').textContent = left() ? `残り ${left()}／${all.length}` : '全部入りました';
+    };
+    mark();
+    for (const b of box.querySelectorAll('[data-ap]')) b.onclick = async () => {
+      const q = all[+b.dataset.ap];
+      if (copy(q)) {
+        try { await navigator.clipboard.writeText(q[1]) }
+        catch { getSelection().selectAllChildren(b.querySelector('b')); $('ap-left').textContent = 'コピーできませんでした。選ばれた文字を、手でコピーしてください'; return }
+        done.add(q[4]); // もう一度押したら、もう一度コピーする
+      } else done.has(q[4]) ? done.delete(q[4]) : done.add(q[4]);
+      mark(); if (copy(q)) $('ap-left').textContent = `「${q[0]}」をコピーしました。` + $('ap-left').textContent;
+    };
+    let sure = false;
+    $('ap-end').onclick = () => {
+      // 設置場所だけは、印がないまま終わらせない
+      if (all.some(q => q[0].startsWith('設置場所') && !done.has(q[4]))) return void ($('ap-end').textContent = '「設置場所」に印がありません。アプラスの画面で確かめてください');
+      if (left() && !sure) { sure = true; $('ap-end').textContent = `印のない項目が${left()}個あります。それでも記録する`; return }
+      run({ act: 'コメント', note: `${APLUS_NOTE}（設置場所：${st.same ? '申込住所と同じ' : '申込住所と別の場所'}）` });
+    };
+  };
+  form.hidden = false; form.classList.add('ap-box'); form.onsubmit = e => e.preventDefault(); draw(); form.scrollIntoView({ block: 'start' });
+}
+const APLUS_NOTE = 'アプラスに申請しました';
 
 function reqDetail(r) {
   const open = OPEN.includes(r.status), i = r.info, admin = data.member.team === '管理者';
@@ -1668,6 +1837,7 @@ function reqDetail(r) {
     open && worker && ['引継ぎ', '引き継ぐ'],
     open && (from || admin) && ['取り消し', '取り消す'],
     r.kind === '発注の依頼' && r.values && worker && ['発注文', '発注の文を作る'],
+    open && r.kind === '受注報告' && r.values?.v.keiyaku === 'ローン' && worker && ['アプラス', r.log.some(l => l.note?.startsWith(APLUS_NOTE)) ? 'アプラス申請済み（もう一度見る）' : 'アプラスに入れる', 1],
     open && r.values && (worker || from) && ['直す', '内容を直す'],
     ['コメント', 'コメント']].filter(Boolean);
   const fields = r.values && data.kinds.find(k => k.label === r.kind)?.fields;
@@ -1700,6 +1870,7 @@ function reqDetail(r) {
       return go('new');
     }
     if (act === '直す') { if (!draft?.fixId) parked = draft; draft = { ...newDraft(), kind: r.kind, values: { ...r.values.v }, fixId: r.id, base: r.values.at }; return go('new') }
+    if (act === 'アプラス') return aplusOpen(r, form, run);
     if (act === '発注文') {
       form.hidden = false; form.onsubmit = e => e.preventDefault();
       form.innerHTML = '<label for="order-text">発注先に送る文</label><textarea id="order-text" style="min-height:240px"></textarea><button class="main" id="order-copy">文をコピーする</button><p class="note" id="order-note" role="status"></p>';
