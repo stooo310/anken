@@ -7,6 +7,11 @@
 <link rel="preconnect" href="https://static.line-scdn.net">
 <link rel="preconnect" href="https://script.google.com">
 <title>そーだんポータル</title>
+<!-- LINEのリンクのプレビュー。ないと、隠してある本文の文が出てしまう -->
+<meta property="og:title" content="そーだんポータル">
+<meta property="og:type" content="website">
+<meta property="og:description" content="依頼の確認と返事は、ここから開けます。">
+<meta name="description" content="依頼の確認と返事は、ここから開けます。">
 <meta name="claude:search" content="社内向け業務ポータルのスマホ画面。マイページで止まっている案件と近日の工事を確認し、案件一覧を屋号・電話・住所などで検索、ステータスや担当で絞り込む。案件や訪問先を付けて業務や営業に依頼し、進み具合を見る。停滞日数を黄色と赤で示す。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#10141d);--soft:light-dark(#f1f2f4,#1b212d);--ink:light-dark(#161b26,#eef0f4);--sub:light-dark(#5a6272,#a4adbd);--line:light-dark(#dcdfe5,#2c3443);--navy:light-dark(#1a2340,#1a2340);--blue:light-dark(#1f5fc4,#8db8ff);--on:light-dark(#fff,#10141d);--red:light-dark(#c62222,#ff8f88);--redbg:light-dark(#fde4e1,#4a1c1c);--yel:light-dark(#7a5200,#ffd15c);--yelbg:light-dark(#ffedb8,#46360d)}
@@ -138,8 +143,8 @@ button:disabled{opacity:.55;cursor:default}
 </head>
 <body>
 <header class="top"><div class="wrap"><strong>そーだんポータル</strong><button id="reload" hidden>最新にする</button></div></header>
-<p id="demo-top" role="status" style="margin:0;padding:10px 16px;background:#b3261e;color:#fff;font-weight:700;text-align:center;position:sticky;top:0;z-index:20" hidden>見本の画面です。入れたものは残りません</p>
-<main><div class="wrap"><p class="empty" id="old" role="status" style="margin-top:16px;padding:12px 16px" hidden>通信できなかったため、前回の内容を表示しています。</p></div><div class="wrap"><button class="band yellow" id="newer" style="width:100%;margin-top:12px" hidden><span><b>画面が新しくなりました</b></span><span>切り替える</span></button></div><div class="wrap" id="view"><h1 class="note" style="font-size:16px" role="status">読み込んでいます</h1><div aria-hidden="true"><div class="bone" style="height:52px"></div><div class="bone" style="height:44px"></div><div class="bone" style="height:50px"></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div></div></div></main>
+<p id="demo-top" role="status" style="margin:0;padding:10px 16px;background:#b3261e;color:#fff;font-weight:700;text-align:center;position:sticky;top:0;z-index:20" hidden></p>
+<main><div class="wrap"><p class="empty" id="old" role="status" style="margin-top:16px;padding:12px 16px" hidden></p></div><div class="wrap"><button class="band yellow" id="newer" style="width:100%;margin-top:12px" hidden><span><b>画面が新しくなりました</b></span><span>切り替える</span></button></div><div class="wrap" id="view"><h1 class="note" style="font-size:16px" role="status">読み込んでいます</h1><div aria-hidden="true"><div class="bone" style="height:52px"></div><div class="bone" style="height:44px"></div><div class="bone" style="height:50px"></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div><div class="bone" style="height:92px"></div></div></div></main>
 <nav id="nav" hidden aria-label="メニュー"><div class="wrap"><button id="tab-req">依頼<span class="badge" id="badge" hidden></span></button><button id="tab-home">マイページ</button><button id="tab-cases">案件</button></div></nav>
 
 <script>
@@ -154,7 +159,7 @@ var CONFIG = {
 <script>
 {
 const DEMO = !CONFIG.LIFF_ID && !CONFIG.API_BASE;
-document.getElementById('demo-top').hidden = !DEMO;
+if (DEMO) { const d = document.getElementById('demo-top'); d.textContent = '見本の画面です。入れたものは残りません'; d.hidden = false }
 const PINNED = ['工事手配中', '工事中', '取直し待ち', '竣工調査待ち'];
 const SORTS = [['stale', '止まっている順'], ['status', 'ステータス順'], ['tanto', '担当順'], ['koji', '工事日順']];
 const STATUS_ORDER = ['提案中','営業確認中','受注','審査中','工事手配中','工事手配済み','工事中','工事完了','竣工調査待ち','取直し待ち','本審査依頼中','書類待ち','入金予定','入金'];
